@@ -26,6 +26,9 @@ build-release.old/
 modkit_data/
 __pycache__/
 
+# Ferramentas de compilação portáteis baixadas pelo setup.sh (Linux/macOS)
+.ferramentas/
+
 # Criados pelo setup (têm o caminho desta máquina)
 jogar.sh
 Jogar.bat

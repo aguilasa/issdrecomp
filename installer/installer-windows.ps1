@@ -8,12 +8,20 @@
   Toda a saída do setup fica em installer.log, na pasta do projeto.
   Idiomas: inglês, português e espanhol (o do Windows; dá para trocar na janela).
 #>
-param([string]$Lang)
+param([string]$Lang, [string]$Jogo)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [Windows.Forms.Application]::EnableVisualStyles()
+# A janela é aberta sem console: um erro inesperado precisa aparecer numa mensagem, senão
+# a pessoa clica no Install.bat e "nada acontece".
+trap {
+    [void][Windows.Forms.MessageBox]::Show(
+        "ISS Deluxe Recomp: unexpected error / erro inesperado / error inesperado:`n`n$($_.Exception.Message)`n`n$($_.InvocationInfo.PositionMessage)",
+        'ISS Deluxe Recomp', 'OK', 'Error')
+    exit 1
+}
 
 $Root    = Split-Path -Parent $PSScriptRoot
 $Setup   = Join-Path $Root 'setup.ps1'
@@ -34,17 +42,25 @@ $Laranja  = [Drawing.Color]::FromArgb(176, 96, 0)
 $Textos = @{
   en = @{
     Title = 'ISS Deluxe Recomp Installer'
-    Where = '1. Where is the original game? (European version, SLES-00511)'
-    OptFile = 'A file: the .zip, the .cue or the .bin'
-    OptFolder = 'A folder with the .cue and the .bin'
-    Browse = 'Browse...'
+    Where = '1. Choose the original game (European version, SLES-00511)'
+    WhereHint = 'The .zip, the .cue or the .bin, or the folder that has them. You can also drag it into this window.'
+    BtnFile = 'Choose file...'; BtnFolder = 'Choose folder...'
     Step2 = '2. Install'
-    Info = 'It takes 20 to 45 minutes and needs an internet connection. The game is copied to the project''s disc folder; your original file is not changed. If Python or Git is missing, it is installed (Windows may ask for permission).'
+    Info = 'It takes 20 to 45 minutes and needs an internet connection (the first time it downloads about 200 MB of build tools). Nothing else needs to be installed. The game is copied to the project''s disc folder; your original file is not changed.'
+    NeedWin = 'The game needs 64-bit Windows 10 or 11.'
+    MoveAsk = "For the installation to work, the installer must be in a simple folder.`n`nProblem: {0}`nCurrent folder: {1}`n`nCopy the installer to {2} and continue from there? The game is built there."
+    MoveFail = "Could not copy to {0}: {1}`n`nExtract iss-deluxe-recomp.zip into C:\Jogos and open Install.bat from C:\Jogos\iss-deluxe."
+    WhyBrackets = 'the folder path has [ ] brackets, which break the build'
+    WhyLong = 'the folder path is too long (Windows limits path length)'
+    WhyOneDrive = 'the folder is in OneDrive, which would try to sync the 4 GB of the built game'
+    WhyZip = 'the installer was opened from inside the .zip, without extracting it'
+    WhyReadOnly = 'this folder cannot be written to'
+    WhyProtected = 'Windows Security (Controlled folder access) blocks the build tools in this folder'
     ShowDetails = 'Show details'; HideDetails = 'Hide details'
     Install = 'Install'; TryAgain = 'Try again'; Play = 'Play'; ModKit = 'Open the ModKit'
     Close = 'Close'; Cancel = 'Cancel'
     Starting = 'Starting the installation...'
-    Steps = @('Checking the required programs', 'Preparing the disc', 'Downloading the framework and checking the disc',
+    Steps = @('Checking the computer and free space', 'Preparing the disc', 'Downloading the build tools and checking the disc',
               'Translating the game into C code', 'Compiling the game (the longest step)',
               'Extracting the files for the ModKit', 'Creating the shortcuts')
     Compiling = 'Compiling the game: part {0} of {1} (the longest step)'
@@ -58,7 +74,7 @@ $Textos = @{
     PickFile = 'Choose the game: .zip, .cue or .bin'
     PickFolder = 'Choose the folder that has the game''s .cue and .bin'
     Filter = 'Game (*.zip;*.cue;*.bin)|*.zip;*.cue;*.bin|All files (*.*)|*.*'
-    ChkEmpty = 'Choose the game file or folder. You can also drag it into this window.'
+    ChkEmpty = 'Choose the game: click Choose file or Choose folder, or drag it into this window.'
     ChkNotFound = 'I couldn''t find this file or folder.'
     ChkFolderEmpty = 'I couldn''t find the game in this folder (no .cue, .bin or .zip). Choose the folder that has the .cue and the .bin.'
     ChkFound = 'Found {0}. '
@@ -75,17 +91,25 @@ $Textos = @{
   }
   pt = @{
     Title = 'Instalador do ISS Deluxe Recomp'
-    Where = '1. Onde está o jogo original? (versão europeia, SLES-00511)'
-    OptFile = 'Um arquivo: o .zip, o .cue ou o .bin'
-    OptFolder = 'Uma pasta com o .cue e o .bin'
-    Browse = 'Procurar...'
+    Where = '1. Escolha o jogo original (versão europeia, SLES-00511)'
+    WhereHint = 'O .zip, o .cue ou o .bin, ou a pasta onde eles estão. Você também pode arrastá-lo para esta janela.'
+    BtnFile = 'Escolher arquivo...'; BtnFolder = 'Escolher pasta...'
     Step2 = '2. Instalar'
-    Info = 'Leva de 20 a 45 minutos e precisa de internet. O jogo é copiado para a pasta disc do projeto; o arquivo original não muda. Se faltar o Python ou o Git, eles são instalados (o Windows pode pedir permissão).'
+    Info = 'Leva de 20 a 45 minutos e precisa de internet (na primeira vez, baixa uns 200 MB de ferramentas de compilação). Não é preciso instalar mais nada. O jogo é copiado para a pasta disc do projeto; o arquivo original não muda.'
+    NeedWin = 'O jogo precisa do Windows 10 ou 11 de 64 bits.'
+    MoveAsk = "Para a instalação funcionar, o instalador precisa ficar numa pasta simples.`n`nProblema: {0}`nPasta atual: {1}`n`nCopiar o instalador para {2} e continuar de lá? O jogo é montado lá."
+    MoveFail = "Não consegui copiar para {0}: {1}`n`nExtraia o iss-deluxe-recomp.zip em C:\Jogos e abra o Install.bat de C:\Jogos\iss-deluxe."
+    WhyBrackets = 'o caminho da pasta tem colchetes [ ], que quebram a compilação'
+    WhyLong = 'o caminho da pasta é comprido demais (o Windows limita o tamanho dos caminhos)'
+    WhyOneDrive = 'a pasta está no OneDrive, que tentaria sincronizar os 4 GB do jogo montado'
+    WhyZip = 'o instalador foi aberto de dentro do .zip, sem extrair'
+    WhyReadOnly = 'não é possível gravar nesta pasta'
+    WhyProtected = 'a Segurança do Windows (Acesso controlado a pastas) bloqueia as ferramentas de compilação nesta pasta'
     ShowDetails = 'Mostrar detalhes'; HideDetails = 'Esconder detalhes'
     Install = 'Instalar'; TryAgain = 'Tentar de novo'; Play = 'Jogar'; ModKit = 'Abrir o ModKit'
     Close = 'Fechar'; Cancel = 'Cancelar'
     Starting = 'Começando a instalação...'
-    Steps = @('Conferindo os programas necessários', 'Preparando o disco', 'Baixando o framework e conferindo o disco',
+    Steps = @('Conferindo o computador e o espaço livre', 'Preparando o disco', 'Baixando as ferramentas e conferindo o disco',
               'Traduzindo o jogo para código C', 'Compilando o jogo (a etapa mais longa)',
               'Extraindo os arquivos para o ModKit', 'Criando os atalhos')
     Compiling = 'Compilando o jogo: parte {0} de {1} (a etapa mais longa)'
@@ -99,7 +123,7 @@ $Textos = @{
     PickFile = 'Escolha o jogo: .zip, .cue ou .bin'
     PickFolder = 'Escolha a pasta onde estão o .cue e o .bin do jogo'
     Filter = 'Jogo (*.zip;*.cue;*.bin)|*.zip;*.cue;*.bin|Todos os arquivos (*.*)|*.*'
-    ChkEmpty = 'Escolha o arquivo ou a pasta do jogo. Você também pode arrastá-lo para esta janela.'
+    ChkEmpty = 'Escolha o jogo: clique em Escolher arquivo ou Escolher pasta, ou arraste-o para esta janela.'
     ChkNotFound = 'Não achei este arquivo ou pasta.'
     ChkFolderEmpty = 'Não achei o jogo nesta pasta (nenhum .cue, .bin ou .zip). Escolha a pasta onde estão o .cue e o .bin.'
     ChkFound = 'Encontrei {0}. '
@@ -116,17 +140,25 @@ $Textos = @{
   }
   es = @{
     Title = 'Instalador de ISS Deluxe Recomp'
-    Where = '1. ¿Dónde está el juego original? (versión europea, SLES-00511)'
-    OptFile = 'Un archivo: el .zip, el .cue o el .bin'
-    OptFolder = 'Una carpeta con el .cue y el .bin'
-    Browse = 'Examinar...'
+    Where = '1. Elige el juego original (versión europea, SLES-00511)'
+    WhereHint = 'El .zip, el .cue o el .bin, o la carpeta donde están. También puedes arrastrarlo a esta ventana.'
+    BtnFile = 'Elegir archivo...'; BtnFolder = 'Elegir carpeta...'
     Step2 = '2. Instalar'
-    Info = 'Tarda de 20 a 45 minutos y necesita internet. El juego se copia a la carpeta disc del proyecto; tu archivo original no cambia. Si falta Python o Git, se instalan (Windows puede pedir permiso).'
+    Info = 'Tarda de 20 a 45 minutos y necesita internet (la primera vez descarga unos 200 MB de herramientas de compilación). No hace falta instalar nada más. El juego se copia a la carpeta disc del proyecto; tu archivo original no cambia.'
+    NeedWin = 'El juego necesita Windows 10 u 11 de 64 bits.'
+    MoveAsk = "Para que la instalación funcione, el instalador debe estar en una carpeta simple.`n`nProblema: {0}`nCarpeta actual: {1}`n`n¿Copiar el instalador a {2} y continuar desde allí? El juego se monta allí."
+    MoveFail = "No pude copiar a {0}: {1}`n`nExtrae iss-deluxe-recomp.zip en C:\Jogos y abre Install.bat desde C:\Jogos\iss-deluxe."
+    WhyBrackets = 'la ruta de la carpeta tiene corchetes [ ], que rompen la compilación'
+    WhyLong = 'la ruta de la carpeta es demasiado larga (Windows limita el largo de las rutas)'
+    WhyOneDrive = 'la carpeta está en OneDrive, que intentaría sincronizar los 4 GB del juego montado'
+    WhyZip = 'el instalador se abrió desde dentro del .zip, sin extraerlo'
+    WhyReadOnly = 'no se puede escribir en esta carpeta'
+    WhyProtected = 'Seguridad de Windows (Acceso controlado a carpetas) bloquea las herramientas de compilación en esta carpeta'
     ShowDetails = 'Mostrar detalles'; HideDetails = 'Ocultar detalles'
     Install = 'Instalar'; TryAgain = 'Intentar de nuevo'; Play = 'Jugar'; ModKit = 'Abrir el ModKit'
     Close = 'Cerrar'; Cancel = 'Cancelar'
     Starting = 'Iniciando la instalación...'
-    Steps = @('Comprobando los programas necesarios', 'Preparando el disco', 'Descargando el framework y comprobando el disco',
+    Steps = @('Comprobando el equipo y el espacio libre', 'Preparando el disco', 'Descargando las herramientas y comprobando el disco',
               'Traduciendo el juego a código C', 'Compilando el juego (el paso más largo)',
               'Extrayendo los archivos para el ModKit', 'Creando los accesos directos')
     Compiling = 'Compilando el juego: parte {0} de {1} (el paso más largo)'
@@ -140,7 +172,7 @@ $Textos = @{
     PickFile = 'Elige el juego: .zip, .cue o .bin'
     PickFolder = 'Elige la carpeta donde están el .cue y el .bin del juego'
     Filter = 'Juego (*.zip;*.cue;*.bin)|*.zip;*.cue;*.bin|Todos los archivos (*.*)|*.*'
-    ChkEmpty = 'Elige el archivo o la carpeta del juego. También puedes arrastrarlo a esta ventana.'
+    ChkEmpty = 'Elige el juego: haz clic en Elegir archivo o Elegir carpeta, o arrástralo a esta ventana.'
     ChkNotFound = 'No encontré este archivo o carpeta.'
     ChkFolderEmpty = 'No encontré el juego en esta carpeta (ningún .cue, .bin o .zip). Elige la carpeta donde están el .cue y el .bin.'
     ChkFound = 'Encontré {0}. '
@@ -260,6 +292,75 @@ function Find-Sugestao {
     return ''
 }
 
+# --- Pasta do projeto ----------------------------------------------------------
+# Problemas que fazem a instalação falhar por causa da pasta onde o pacote foi extraído.
+# Devolve a chave do texto que explica o problema, ou '' se a pasta serve.
+function Get-ProblemaPasta([string]$p) {
+    if ($p -match '[\[\]]') { return 'WhyBrackets' }
+    if ($p.Length -gt 70) { return 'WhyLong' }       # o setup.ps1 usa o mesmo limite
+    if ($env:TEMP -and $p.StartsWith($env:TEMP, [StringComparison]::OrdinalIgnoreCase)) { return 'WhyZip' }
+    try {
+        $t = Join-Path $p ".teste-gravacao-$PID"
+        [IO.File]::WriteAllText($t, 'ok'); Remove-Item -LiteralPath $t -Force
+    } catch { return 'WhyReadOnly' }
+    if ($p -match '\\OneDrive( - [^\\]*)?(\\|$)' -or
+        ($env:OneDrive -and $p.StartsWith($env:OneDrive, [StringComparison]::OrdinalIgnoreCase))) { return 'WhyOneDrive' }
+    # Acesso controlado a pastas (proteção contra ransomware do Defender): o Python e o
+    # clang baixados não podem gravar em Documentos, Área de Trabalho, Imagens...
+    $protegidas = @('MyDocuments', 'Desktop', 'MyPictures', 'MyMusic', 'MyVideos') |
+                  ForEach-Object { [Environment]::GetFolderPath($_) } | Where-Object { $_ }
+    if ($protegidas | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) {
+        try {
+            if ((Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess -eq 1) { return 'WhyProtected' }
+        } catch { }
+    }
+    return ''
+}
+
+# Copia o pacote para uma pasta simples (C:\Jogos\iss-deluxe) e abre o instalador de lá.
+# Não copia o que é refeito pela instalação (build, código gerado, disco).
+function Move-ParaPastaSimples([string]$motivo) {
+    $destinos = @((Join-Path "$env:SystemDrive\" 'Jogos\iss-deluxe'), (Join-Path $env:USERPROFILE 'Jogos\iss-deluxe'))
+    $dest = $destinos | Where-Object { -not (Get-ProblemaPastaDestino $_) } | Select-Object -First 1
+    if (-not $dest) { $dest = $destinos[0] }
+    if ([IO.Path]::GetFullPath($dest).TrimEnd('\') -ieq [IO.Path]::GetFullPath($Root).TrimEnd('\')) { return $false }
+    $resp = [Windows.Forms.MessageBox]::Show(((T 'MoveAsk') -f (T $motivo), $Root, $dest), (T 'Title'), 'YesNo', 'Warning')
+    if ($resp -ne 'Yes') { return $false }
+    try {
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        $fora = @('ISSDeluxeRecomp\build-release', 'ISSDeluxeRecomp\generated', 'ISSDeluxeRecomp\.cache',
+                  'modkit_data', 'disc', '.ferramentas') | ForEach-Object { Join-Path $Root $_ }
+        $rcArgs = @($Root, $dest, '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD') + $fora
+        & (Join-Path $env:SystemRoot 'System32\robocopy.exe') @rcArgs | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "robocopy: código $LASTEXITCODE" }
+        if (-not (Test-Path -LiteralPath (Join-Path $dest 'installer\installer-windows.ps1'))) { throw 'a cópia ficou incompleta' }
+    } catch {
+        Show-Erro ((T 'MoveFail') -f $dest, $_.Exception.Message)
+        return $false
+    }
+    $jogo = $txt.Text.Trim().Trim('"')
+    if ($jogo.EndsWith('\')) { $jogo += '.' }
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $argList = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$dest\installer\installer-windows.ps1`" -Lang $script:lang"
+    if ($jogo) { $argList += " -Jogo `"$jogo`"" }
+    Start-Process -FilePath $ps -ArgumentList $argList -WorkingDirectory $dest
+    return $true
+}
+function Get-ProblemaPastaDestino([string]$p) {
+    if ($p -match '[\[\]]' -or $p.Length -gt 70) { return $true }
+    if ($env:OneDrive -and $p.StartsWith($env:OneDrive, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    # Dá para criar pastas ali? (Na raiz do C:, quem não é administrador cria pastas, mas
+    # não arquivos: por isso o teste é com uma pasta.)
+    $base = $p
+    while ($base -and -not (Test-Path -LiteralPath $base)) { $base = Split-Path -Parent $base }
+    if (-not $base) { return $true }
+    try {
+        $t = Join-Path $base ".teste-gravacao-$PID"
+        [void][IO.Directory]::CreateDirectory($t); [IO.Directory]::Delete($t)
+        return $false
+    } catch { return $true }
+}
+
 # --- Janela -------------------------------------------------------------------
 
 $fonte   = New-Object Drawing.Font('Segoe UI', 9.75)
@@ -298,21 +399,20 @@ if (Test-Path -LiteralPath $png) {
 } else { $y += 36 }
 $lbl1 = New-Ctl Label 20 $y 600 24
 $lbl1.Font = $negrito
-$y += 28
-$rbArq   = New-Ctl RadioButton 22 $y 300 24
-$rbPasta = New-Ctl RadioButton 330 $y 290 24
-$rbArq.Checked = $true
-$y += 30
-$txt = New-Ctl TextBox 20 ($y + 1) 490 26
-$btnProc = New-Ctl Button 518 $y 102 28
+$y += 26
+$lblDica = New-Ctl Label 20 $y 600 22
+$y += 26
+$txt = New-Ctl TextBox 20 ($y + 1) 318 26
+$btnArq   = New-Ctl Button 346 $y 134 28
+$btnPasta = New-Ctl Button 486 $y 134 28
 $y += 34
 $lblCheck = New-Ctl Label 20 $y 600 40
 $y += 46
 $lbl2 = New-Ctl Label 20 $y 600 24
 $lbl2.Font = $negrito
 $y += 26
-$lblInfo = New-Ctl Label 20 $y 600 54
-$y += 58
+$lblInfo = New-Ctl Label 20 $y 600 72
+$y += 76
 $bar = New-Ctl ProgressBar 20 $y 600 22
 $y += 28
 $lblEtapa = New-Ctl Label 20 $y 600 42
@@ -377,9 +477,9 @@ function Set-Idioma([string]$codigo) {
     $script:lang = $codigo
     $form.Text = T 'Title'
     $lbl1.Text = T 'Where'
-    $rbArq.Text = T 'OptFile'
-    $rbPasta.Text = T 'OptFolder'
-    $btnProc.Text = T 'Browse'
+    $lblDica.Text = T 'WhereHint'
+    $btnArq.Text = T 'BtnFile'
+    $btnPasta.Text = T 'BtnFolder'
     $lbl2.Text = T 'Step2'
     $lblInfo.Text = T 'Info'
     $btnInstalar.Text = $(if ($script:jaFalhou) { T 'TryAgain' } else { T 'Install' })
@@ -393,7 +493,6 @@ function Set-Idioma([string]$codigo) {
 
 function Set-Escolha([string]$p) {
     $txt.Text = $p
-    if (Test-Path -LiteralPath $p -PathType Container) { $rbPasta.Checked = $true } else { $rbArq.Checked = $true }
     [void](Update-Check)
 }
 
@@ -446,7 +545,7 @@ function Read-Saida {
 
 function Set-Rodando([bool]$sim) {
     $script:rodando = $sim
-    foreach ($c in $rbArq, $rbPasta, $txt, $btnProc) { $c.Enabled = -not $sim }
+    foreach ($c in $txt, $btnArq, $btnPasta) { $c.Enabled = -not $sim }
     $btnInstalar.Enabled = -not $sim
     $btnFechar.Text = $(if ($sim) { T 'Cancel' } else { T 'Close' })
 }
@@ -531,25 +630,29 @@ $timer.Add_Tick({
 
 $cbLang.Add_SelectedIndexChanged({ Set-Idioma $Idiomas[$cbLang.SelectedIndex][0] })
 
-$btnProc.Add_Click({
+function Get-PastaInicial {
     $ini = Join-Path $env:USERPROFILE 'Downloads'
     $atual = $txt.Text.Trim().Trim('"')
     if ($atual -and (Test-Path -LiteralPath $atual)) {
         $ini = $(if (Test-Path -LiteralPath $atual -PathType Container) { $atual } else { Split-Path -Parent $atual })
     }
-    if ($rbPasta.Checked) {
-        $dlg = New-Object Windows.Forms.FolderBrowserDialog
-        $dlg.Description = T 'PickFolder'
-        $dlg.ShowNewFolderButton = $false
-        if (Test-Path -LiteralPath $ini) { $dlg.SelectedPath = $ini }
-        if ($dlg.ShowDialog($form) -eq 'OK') { Set-Escolha $dlg.SelectedPath }
-    } else {
-        $dlg = New-Object Windows.Forms.OpenFileDialog
-        $dlg.Title = T 'PickFile'
-        $dlg.Filter = T 'Filter'
-        if (Test-Path -LiteralPath $ini) { $dlg.InitialDirectory = $ini }
-        if ($dlg.ShowDialog($form) -eq 'OK') { Set-Escolha $dlg.FileName }
-    }
+    return $ini
+}
+$btnArq.Add_Click({
+    $ini = Get-PastaInicial
+    $dlg = New-Object Windows.Forms.OpenFileDialog
+    $dlg.Title = T 'PickFile'
+    $dlg.Filter = T 'Filter'
+    if (Test-Path -LiteralPath $ini) { $dlg.InitialDirectory = $ini }
+    if ($dlg.ShowDialog($form) -eq 'OK') { Set-Escolha $dlg.FileName }
+})
+$btnPasta.Add_Click({
+    $ini = Get-PastaInicial
+    $dlg = New-Object Windows.Forms.FolderBrowserDialog
+    $dlg.Description = T 'PickFolder'
+    $dlg.ShowNewFolderButton = $false
+    if (Test-Path -LiteralPath $ini) { $dlg.SelectedPath = $ini }
+    if ($dlg.ShowDialog($form) -eq 'OK') { Set-Escolha $dlg.SelectedPath }
 })
 
 $txt.Add_TextChanged({ [void](Update-Check) })
@@ -585,9 +688,18 @@ if (-not (Test-Path -LiteralPath $Setup)) {
     Show-Erro ((T 'NoSetup') -f $Root)
     exit 1
 }
-$sug = Find-Sugestao
-if ($sug) { $txt.Text = $sug; if (Test-Path -LiteralPath $sug -PathType Container) { $rbPasta.Checked = $true } }
+if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Major -lt 10) {
+    Show-Erro (T 'NeedWin')
+    exit 1
+}
+$sug = $(if ($Jogo -and (Test-Path -LiteralPath $Jogo)) { $Jogo } else { Find-Sugestao })
+if ($sug) { $txt.Text = $sug }
 # Escolher o idioma na lista aplica todos os textos (Set-Idioma).
 $cbLang.SelectedIndex = [array]::IndexOf(@($Idiomas | ForEach-Object { $_[0] }), $script:lang)
+
+# Pasta com problema (colchetes, caminho longo, OneDrive, dentro do .zip...): oferece
+# copiar o instalador para C:\Jogos\iss-deluxe e continuar de lá.
+$problema = Get-ProblemaPasta $Root
+if ($problema -and (Move-ParaPastaSimples $problema)) { exit 0 }
 
 [void]$form.ShowDialog()

@@ -1,3 +1,7 @@
 #!/bin/sh
-# Abre o ISS ModKit no navegador (macOS/Linux). Requer Python 3.11+.
-cd "$(dirname "$0")" && exec python3 -m issmodkit "$@"
+# Abre o ISS ModKit no navegador (macOS/Linux). Requer Python 3.11+: usa o do pacote
+# portátil que o setup.sh baixa para ../.ferramentas, senão o python3 do sistema.
+cd "$(dirname "$0")" || exit 1
+PY=../.ferramentas/pack/python/bin/python3
+[ -x "$PY" ] || PY=python3
+exec "$PY" -m issmodkit "$@"

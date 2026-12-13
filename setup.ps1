@@ -5,16 +5,17 @@
 
 .DESCRIPTION
   O repositório não traz nenhum dado do jogo. Este script:
-    1. confere os programas (Git, Python 3.11+) e o espaço livre (~4 GB)
+    1. confere o Windows (10/11 de 64 bits), a pasta e o espaço livre (~6 GB)
     2. localiza o seu disco (.zip, .cue, .bin ou a pasta com o .cue + .bin), extrai/copia para disc\
-    3. baixa os submódulos (psxrecomp, recomp-ui), aplica os patches e confere o disco
+    3. baixa os submódulos (só na cópia com Git), as ferramentas de compilação (cmake, clang
+       e o Python que roda o psxrecomp, num pacote só) e confere o disco
     4. gera ISSDeluxeRecomp\generated\ (psxrecomp_cli generate)
     5. compila ISSDeluxeRecomp\build-release\ISSDeluxe_Recompiled.exe (psxrecomp_cli rebuild)
     6. extrai os arquivos do disco para modkit_data\original (ModKit)
     7. cria o atalho "ISS Deluxe Recomp" na Área de Trabalho e Jogar.bat na pasta do projeto
 
-  O toolchain cmake-clang é baixado automaticamente. Tudo o que aparece na tela
-  também é gravado em setup.log.
+  Não é preciso instalar Python, Git nem nada: as ferramentas vêm no pacote cmake-clang-v1,
+  baixado pelo próprio Windows. Tudo o que aparece na tela também é gravado em setup.log.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File setup.ps1
@@ -30,7 +31,7 @@ param(
     [switch]$SemCompilar,   # só gera o C (não roda o rebuild)
     [switch]$SemModKit,     # não extrai os arquivos para o ModKit
     [switch]$SemAtalho,     # não cria o atalho na Área de Trabalho
-    [switch]$Sim            # instala os programas que faltam sem perguntar (instalador com janela)
+    [switch]$Sim            # sem perguntas (usado pelo instalador com janela)
 )
 $ErrorActionPreference = 'Stop'
 # O build roda passos em arquivos .bat, e o cmd.exe os lê na página de código do
@@ -38,6 +39,12 @@ $ErrorActionPreference = 'Stop'
 chcp 65001 | Out-Null
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $env:PYTHONUNBUFFERED = '1'   # mensagens do Python aparecem na hora, na ordem certa
+# Saída do Python sempre em UTF-8: redirecionada para arquivo, ele usaria a página de código
+# do Windows e pararia com UnicodeEncodeError num acento ou símbolo.
+$env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
+# Variáveis de outro Python instalado no computador quebram o Python do pacote.
+Remove-Item Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue
+$env:PYTHONNOUSERSITE = '1'
 # Saída redirecionada (instalador com janela): no Windows PowerShell 5.1 o stderr dos
 # programas (avisos do compilador, progresso do git) pode virar erro fatal. Nesse caso
 # ele é juntado à saída normal, linha por linha.
@@ -75,6 +82,70 @@ function Invoke-Native([string]$Exe, [string[]]$ArgList) {
         try { & $Exe @ArgList 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $old }
     } else { & $Exe @ArgList }
 }
+# Baixa um arquivo usando os certificados do Windows. O Python só confia nos certificados
+# raiz que já estão no Windows, e um Windows recém-instalado (ou um antivírus que inspeciona
+# HTTPS) faz o download dele falhar com CERTIFICATE_VERIFY_FAILED. O PowerShell e o
+# curl.exe usam o sistema do Windows, que busca a raiz que falta sozinho.
+function Get-Arquivo([string]$Url, [string]$Dest) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $erro = ''
+    $oldP = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'   # a barra de progresso deixa o PS 5.1 muito lento
+    try { Invoke-WebRequest -Uri $Url -OutFile $Dest -UseBasicParsing; return }
+    catch { $erro = $_.Exception.Message; Remove-Item -LiteralPath $Dest -Force -ErrorAction SilentlyContinue }
+    finally { $ProgressPreference = $oldP }
+    # Segunda tentativa: curl.exe (Windows 10 1803+), sem a checagem de revogação que
+    # antivírus e redes corporativas costumam bloquear.
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        if ((Test-Native curl.exe @('-fsSL', '--ssl-no-revoke', '--retry', '3', '-o', $Dest, $Url)) -eq 0) { return }
+        Remove-Item -LiteralPath $Dest -Force -ErrorAction SilentlyContinue
+    }
+    throw $erro
+}
+# Pacotes de ferramentas (cmake-clang-v1) já instalados no cache compartilhado do Retro, do
+# mais novo para o mais antigo: devolve o python.exe de cada um (os de antes da 1.0.6 não têm).
+# Mesmos lugares e ordem do psxrecomp (toolchain_pack.shared_cache_roots): ele instala em
+# %USERPROFILE%\.local\share\retcomm, e versões antigas usavam %LOCALAPPDATA%.
+function Get-PacotesLocais {
+    $dirs = @()
+    if ($env:RETCOMM_TOOLCHAIN_DIR) { $dirs += $env:RETCOMM_TOOLCHAIN_DIR }
+    $bases = @()
+    if ($env:RETCOMM_TOOLCHAIN_CACHE) { $bases += $env:RETCOMM_TOOLCHAIN_CACHE }
+    if ($env:RETCOMM_DATA_HOME) { $bases += (Join-Path $env:RETCOMM_DATA_HOME 'toolchains\cmake-clang-v1') }
+    $bases += @((Join-Path $HOME '.local\share\retcomm\toolchains\cmake-clang-v1'),
+                (Join-Path $env:LOCALAPPDATA 'retcomm\toolchains\cmake-clang-v1'),
+                (Join-Path $env:LOCALAPPDATA 'psxrecomp\toolchains\cmake-clang-v1'))
+    foreach ($b in $bases) {
+        if (Test-Path -LiteralPath $b) {
+            $dirs += @(Get-ChildItem -LiteralPath $b -Directory -ErrorAction SilentlyContinue |
+                       Where-Object { $_.Name -notlike '.*' } | Sort-Object LastWriteTime -Descending |
+                       ForEach-Object { $_.FullName })
+        }
+    }
+    foreach ($d in $dirs) {
+        $py = Join-Path $d 'python\python.exe'
+        if ((Test-Path -LiteralPath $py) -and (Test-Path -LiteralPath (Join-Path $d 'bin\cmake.exe'))) { $py }
+    }
+}
+# Extrai só a pasta python\ do pacote de ferramentas, para rodar o psxrecomp que instala o resto.
+function Expand-PythonDoPacote([string]$Zip, [string]$Dest) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    Remove-Item -LiteralPath $Dest -Recurse -Force -ErrorAction SilentlyContinue
+    $z = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try {
+        foreach ($e in $z.Entries) {
+            $nome = $e.FullName -replace '\\', '/'
+            if ($nome -notmatch '^python/' -or -not $e.Name) { continue }
+            $alvo = Join-Path $Dest ($nome -replace '/', '\')
+            New-Item -ItemType Directory -Force (Split-Path -Parent $alvo) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $alvo, $true)
+        }
+    } finally { $z.Dispose() }
+    if (-not (Test-Path -LiteralPath (Join-Path $Dest 'python\python.exe'))) { throw 'o arquivo não tem python\python.exe' }
+}
+# Espaço livre (GB) no disco de um caminho.
+function Get-EspacoLivre([string]$Caminho) {
+    (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Caminho))).AvailableFreeSpace / 1GB
+}
 function Invoke-Checked {
     param([string]$Exe, [string[]]$ArgList)
     Invoke-Native $Exe $ArgList
@@ -88,67 +159,58 @@ if ($Root -match '[\[\]]') {
                  "    $Root",
                  'Mova ou renomeie a pasta para um caminho sem [ ] (ex.: C:\Jogos\iss-deluxe) e rode de novo.')
 }
+# O Windows limita os caminhos a 260 letras, e a compilação cria arquivos até 180 letras
+# abaixo desta pasta.
+if ($Root.Length -gt 70) {
+    Stop-Setup @("O caminho desta pasta é comprido demais para a compilação ($($Root.Length) letras, o limite é 70):",
+                 "    $Root",
+                 'Mova a pasta iss-deluxe para C:\Jogos (fica C:\Jogos\iss-deluxe) e rode de novo.')
+}
 
 try {
-# --- 1. Programas e espaço ----------------------------------------------------
-Write-Step '[1/7] Conferindo os programas necessários (alguns segundos)'
-$WingetIds = @{ 'Git' = 'Git.Git'; 'Python 3.11 ou mais novo' = 'Python.Python.3.12' }
-function Test-Tools {
-    $script:faltam = @()
-    # O Git só é preciso na cópia feita com 'git clone'. O pacote .zip já vem completo.
-    if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
-        if (Get-Command git -ErrorAction SilentlyContinue) { Write-Ok 'Git' } else { $script:faltam += 'Git' }
-    }
-    $script:Py = $null; $script:PyArgs = @()
-    foreach ($cand in 'py -3', 'python') {
-        $parts = $cand -split ' '
-        if (-not (Get-Command $parts[0] -ErrorAction SilentlyContinue)) { continue }
-        $a = @($parts | Select-Object -Skip 1)
-        if ((Test-Native $parts[0] ($a + @('-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'))) -eq 0) {
-            $script:Py = $parts[0]; $script:PyArgs = $a; break
-        }
-    }
-    if ($script:Py) { Write-Ok ("Python " + (& $script:Py @script:PyArgs -c 'import platform; print(platform.python_version())')) }
-    else { $script:faltam += 'Python 3.11 ou mais novo' }
+# --- 1. Computador, pasta e espaço ---------------------------------------------
+Write-Step '[1/7] Conferindo o computador e o espaço livre (alguns segundos)'
+if (-not [Environment]::Is64BitOperatingSystem) {
+    Stop-Setup @('Este Windows é de 32 bits. O jogo precisa do Windows 10 ou 11 de 64 bits.')
 }
-Test-Tools
-
-# Falta algo: oferece instalar na hora com o winget (já vem no Windows 10/11).
-if ($faltam.Count -gt 0 -and (Get-Command winget -ErrorAction SilentlyContinue)) {
-    Write-Host "`n  Faltam programas: $($faltam -join ', ')." -ForegroundColor Yellow
-    if ($Sim) { $resp = 's'; Write-Host '  Instalando (o Windows pode pedir permissão) ...' }
-    else { $resp = Read-Host '  Quer que eu instale agora? O Windows pode pedir permissão (S/n)' }
-    if ($resp -eq '' -or $resp -match '^(s|sim|y|yes)$') {
-        foreach ($f in $faltam) {
-            Write-Host "  instalando $f ..."
-            $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-            Invoke-Native winget @('install', '--id', $WingetIds[$f], '-e', '--accept-package-agreements', '--accept-source-agreements')
-            $ErrorActionPreference = $old
-        }
-        # Recarrega o PATH para enxergar o que acabou de ser instalado, sem reabrir o terminal.
-        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-        Write-Host ''
-        Test-Tools
+if ([Environment]::OSVersion.Version.Major -lt 10) {
+    Stop-Setup @('O jogo precisa do Windows 10 ou 11 (este é o Windows ' + [Environment]::OSVersion.Version + ').')
+}
+Write-Ok "Windows $([Environment]::OSVersion.Version) de 64 bits"
+# Python, cmake e clang vêm no pacote de ferramentas baixado na etapa 3. O Git só é
+# preciso na cópia feita com 'git clone' (o pacote .zip já vem completo).
+if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
+    if (Get-Command git -ErrorAction SilentlyContinue) { Write-Ok 'Git' }
+    else {
+        Stop-Setup @('Esta pasta foi baixada com o Git, mas o Git não foi encontrado.', '',
+                     'Instale o Git (no PowerShell: winget install --id Git.Git -e), feche e abra',
+                     'o instalador de novo. Ou use o pacote, que não precisa do Git:',
+                     '    https://github.com/issdrecomp/issdrecomp/releases/latest')
     }
 }
-
-if ($faltam.Count -gt 0) {
-    Stop-Setup (@("Faltam programas: $($faltam -join ', ').",
-                  '',
-                  'Abra o PowerShell e rode este(s) comando(s), um de cada vez:',
-                  '') + ($faltam | ForEach-Object { "    winget install --id $($WingetIds[$_]) -e" }) + @(
-                  '',
-                  'Sem winget? Baixe em https://git-scm.com e https://www.python.org',
-                  '(no instalador do Python, marque "Add python.exe to PATH").',
-                  'Depois FECHE e abra de novo o PowerShell e rode o setup outra vez.'))
+# OneDrive: sincronizar os 4 GB do jogo montado deixa tudo lento e pode travar arquivos
+# no meio da compilação.
+if ($Root -match '\\OneDrive( - [^\\]*)?(\\|$)' -or
+    ($env:OneDrive -and $Root.StartsWith($env:OneDrive, [StringComparison]::OrdinalIgnoreCase))) {
+    Write-Warn 'A pasta do projeto está dentro do OneDrive. Se a instalação falhar, mova a pasta para C:\Jogos.'
 }
 
 # Espaço livre: imagem (270 MB) + C gerado (~2 GB) + build (~650 MB) + ModKit (~100 MB).
-$drive = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))
-$freeGb = [math]::Floor($drive.AvailableFreeSpace / 1GB)
-if (-not (Test-Path -LiteralPath (Join-Path $Game 'generated')) -and $drive.AvailableFreeSpace -lt 4GB) {
-    Stop-Setup @("Pouco espaço livre: $freeGb GB no disco $($drive.Name). A instalação precisa de uns 4 GB.",
-                 'Libere espaço (esvazie a Lixeira, apague downloads antigos) e rode de novo.')
+# As ferramentas (~1 GB, na primeira vez) ficam na pasta do usuário, que pode ser outro disco.
+$TemFerramentas = [bool](Get-PacotesLocais | Select-Object -First 1)
+$freeGb = [math]::Floor((Get-EspacoLivre $Root))
+$precisa = @{}
+if (-not (Test-Path -LiteralPath (Join-Path $Game 'generated'))) { $precisa[[IO.Path]::GetPathRoot($Root)] = 4 }
+if (-not $TemFerramentas) {
+    $d = [IO.Path]::GetPathRoot($HOME)
+    $precisa[$d] = $(if ($precisa.ContainsKey($d)) { $precisa[$d] } else { 0 }) + 2
+}
+foreach ($d in $precisa.Keys) {
+    $livre = [math]::Floor((Get-EspacoLivre $d))
+    if ($livre -lt $precisa[$d]) {
+        Stop-Setup @("Pouco espaço livre: $livre GB no disco $d. A instalação precisa de uns $($precisa[$d]) GB nele.",
+                     'Libere espaço (esvazie a Lixeira, apague downloads antigos) e rode de novo.')
+    }
 }
 Write-Ok "espaço livre: $freeGb GB"
 
@@ -290,7 +352,7 @@ if ($ext -eq '.bin') {
 Write-Ok "disco: $Disc"
 
 # --- 3. Submódulos, patches e conferência do disco ----------------------------
-Write-Step '[3/7] Baixando o framework e conferindo o disco (1 a 5 minutos, precisa de internet)'
+Write-Step '[3/7] Baixando as ferramentas e conferindo o disco (na primeira vez, 3 a 10 minutos)'
 $Cli = Join-Path $Game 'psxrecomp\psxrecomp_cli.py'
 if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
     git -C $Root config core.longpaths true
@@ -355,6 +417,65 @@ foreach ($p in Get-ChildItem -LiteralPath (Join-Path $Game 'mods\patches') -Filt
 # do patch mods\patches\psxrecomp-utf8-paths.patch, aplicado acima.
 Push-Location -LiteralPath $Game
 try {
+    # Ferramentas de compilação: cmake, clang e o Python que roda o psxrecomp vêm num pacote
+    # só (cmake-clang-v1). O download é feito pelo Windows (veja Get-Arquivo): o Python não
+    # confia nos certificados que um Windows novo ou um antivírus apresentam.
+    $Py = $null; $PyArgs = @()
+    foreach ($c in Get-PacotesLocais) {
+        if ((Test-Native $c @($Cli, 'ensure-toolchain', '--project-root', '.', '--no-download')) -eq 0) { $Py = $c; break }
+    }
+    if ($Py) { Write-Ok 'ferramentas de compilação já instaladas' }
+    else {
+        $tcNome = 'cmake-clang-v1-windows-x64.zip'
+        $tcUrl  = "https://github.com/RetroPortingToolKit/RetroPorting-Toolchains/releases/latest/download/$tcNome"
+        # Quem baixou pelo navegador (rede que bloqueia o download) deixa o zip em Downloads.
+        # (A pasta Downloads pode ter sido movida para outro lugar: pergunta ao Windows onde está.)
+        $downloads = @((Join-Path $HOME 'Downloads'))
+        try { $downloads += (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path } catch { }
+        $tcZip = @((Join-Path $Root $tcNome)) + @($downloads | ForEach-Object { Join-Path $_ $tcNome }) |
+                 Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        $baixado = $false
+        if (-not $tcZip) {
+            $tcZip = Join-Path $env:TEMP $tcNome
+            Write-Host '  baixando as ferramentas de compilação (cmake, clang e Python, uns 200 MB)...'
+            try { Get-Arquivo $tcUrl $tcZip; $baixado = $true }
+            catch {
+                Stop-Setup @('Não foi possível baixar as ferramentas de compilação.',
+                             "Motivo: $($_.Exception.Message)",
+                             '',
+                             'Baixe pelo navegador este arquivo e deixe-o na pasta Downloads (sem extrair):',
+                             "    $tcUrl",
+                             'Depois rode o instalador de novo: ele acha o arquivo sozinho.')
+            }
+        } else { Write-Host "  usando $tcZip" }
+        $boot = Join-Path $env:TEMP "issd-python-$PID"
+        try { Expand-PythonDoPacote $tcZip $boot }
+        catch {
+            Remove-Item -LiteralPath $boot -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $tcZip -Force -ErrorAction SilentlyContinue
+            Stop-Setup @('O arquivo das ferramentas de compilação veio incompleto ou danificado.',
+                         "Motivo: $($_.Exception.Message)",
+                         'Rode o instalador de novo para baixá-lo outra vez.')
+        }
+        Write-Host '  instalando as ferramentas (1 a 3 minutos)...'
+        Invoke-Checked (Join-Path $boot 'python\python.exe') @($Cli, 'ensure-toolchain', '--project-root', '.', '--from-zip', $tcZip)
+        foreach ($c in Get-PacotesLocais) {
+            if ((Test-Native $c @($Cli, 'ensure-toolchain', '--project-root', '.', '--no-download')) -eq 0) { $Py = $c; break }
+        }
+        if (-not $Py) {
+            # O pacote foi instalado, mas não num lugar conhecido: guarda o Python extraído.
+            $fixo = Join-Path $Root '.ferramentas\python'
+            Remove-Item -LiteralPath $fixo -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force (Split-Path -Parent $fixo) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $boot 'python') -Destination $fixo -Recurse
+            $Py = Join-Path $fixo 'python.exe'
+        }
+        Remove-Item -LiteralPath $boot -Recurse -Force -ErrorAction SilentlyContinue
+        if ($baixado) { Remove-Item -LiteralPath $tcZip -Force -ErrorAction SilentlyContinue }
+        Write-Ok 'ferramentas de compilação instaladas'
+    }
+    Write-Ok ("Python " + (& $Py -c 'import platform; print(platform.python_version())') + " (do pacote de ferramentas)")
+
     # Confere o disco antes das etapas demoradas (leva menos de 1 segundo).
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     Invoke-Native $Py ($PyArgs + @($Cli, 'verify-disc', '--config', 'game.toml', '--project-root', '.', '--disc', $Disc))
@@ -363,9 +484,42 @@ try {
         $Criados | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue }
         Stop-Setup @('Este disco não é a versão aceita (International Superstar Soccer Deluxe, PAL europeia, SLES-00511).',
                      'Versões americana/japonesa, .iso ou cópias com erro de leitura são recusadas.',
-                     'Veja "Qual versão do jogo eu preciso?" no README.md.')
+                     'Veja "O meu arquivo do jogo serve?" no README.md.')
     }
     Write-Ok 'disco conferido: é a versão PAL SLES-00511'
+
+    # Python embutido e tcc, usados para compilar trechos do jogo carregados do CD
+    # (overlays). O psxrecomp aproveita o que estiver no cache se o SHA256 bater; sem
+    # eles o jogo funciona, mas esses trechos rodam mais devagar (interpretados).
+    $ovlDir = Join-Path $Game '.cache\overlay-toolchain'
+    New-Item -ItemType Directory -Force $ovlDir | Out-Null
+    # Endereços e SHA256 vêm do próprio psxrecomp (release_stage.TOOLCHAIN_PINS), para
+    # acompanhar uma atualização do submódulo; os valores abaixo são só a reserva.
+    $ovlArquivos = @(
+        @{ Url = 'https://www.python.org/ftp/python/3.13.1/python-3.13.1-embed-amd64.zip'
+           Sha = '7b7923ff0183a8b8fca90f6047184b419b108cb437f75fc1c002f9d2f8bcec16' },
+        @{ Url = 'https://download.savannah.gnu.org/releases/tinycc/tcc-0.9.27-win64-bin.zip'
+           Sha = '34a721949a2583fdff725312da092fa0f5f1f284b702e6f811c6954714faabb2' })
+    $pinsPy = "import sys; sys.path.insert(0, sys.argv[1]); import release_stage as r; p = r.TOOLCHAIN_PINS['win']; " +
+              "print(p['python_url'] + '|' + p['python_sha256']); print(p['tcc_url'] + '|' + p['tcc_sha256'])"
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $pins = @(& $Py @PyArgs -c $pinsPy (Join-Path $Game 'psxrecomp\tools') 2>$null | Where-Object { "$_" -match '^https://\S+\|[0-9a-f]{64}$' })
+        if ($LASTEXITCODE -eq 0 -and $pins.Count -eq 2) {
+            $ovlArquivos = @($pins | ForEach-Object { $u, $h = "$_" -split '\|'; @{ Url = $u; Sha = $h } })
+        }
+    } catch { } finally { $ErrorActionPreference = $old }
+    foreach ($a in $ovlArquivos) {
+        $dest = Join-Path $ovlDir ($a.Url -split '/')[-1]
+        if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -eq $a.Sha) { continue }
+        Write-Host "  baixando $(Split-Path -Leaf $dest)..."
+        try {
+            Get-Arquivo $a.Url $dest
+            if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $a.Sha) {
+                Remove-Item -LiteralPath $dest -Force; throw 'o arquivo baixado veio diferente do esperado'
+            }
+        } catch { Write-Warn "Não consegui baixar $(Split-Path -Leaf $dest) ($($_.Exception.Message)). O jogo funciona, com alguns trechos mais lentos." }
+    }
 
     Write-Step '[4/7] Traduzindo o jogo para código C (2 a 5 minutos)'
     Invoke-Checked $Py ($PyArgs + @($Cli, 'generate', '--config', 'game.toml', '--project-root', '.', '--disc', $Disc))
@@ -373,8 +527,7 @@ try {
 
     if (-not $SemCompilar) {
         Write-Step '[5/7] Compilando o jogo (15 a 40 minutos, a etapa mais longa)'
-        Write-Host '  Na primeira vez, o toolchain (cmake, clang) é baixado. Aparecem muitas'
-        Write-Host '  mensagens técnicas e avisos ("warning"). Isso é normal.'
+        Write-Host '  Aparecem muitas mensagens técnicas e avisos ("warning"). Isso é normal.'
         Invoke-Checked $Py ($PyArgs + @($Cli, 'rebuild', '--config', 'game.toml', '--project-root', '.',
             '--build-dir', 'build-release', '--target', 'psx-runtime',
             '--exe-basename', 'ISSDeluxe_Recompiled', '--no-pgo'))
@@ -392,6 +545,8 @@ if (-not $SemModKit) {
     New-Item -ItemType Directory -Force $data | Out-Null
     $cfg = [ordered]@{ cue = $Disc; game_dir = (Join-Path $Game 'build-release') }
     [IO.File]::WriteAllText((Join-Path $data 'config.json'), ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+    # O ModKit.bat usa este Python (o do pacote de ferramentas): não é preciso ter outro.
+    [IO.File]::WriteAllText((Join-Path $data 'python.txt'), $Py, (New-Object Text.UTF8Encoding $false))
     Push-Location -LiteralPath (Join-Path $Root 'modkit')
     try { Invoke-Checked $Py ($PyArgs + @('-m', 'issmodkit', 'extrair')) } finally { Pop-Location }
     Write-Ok 'arquivos extraídos em modkit_data\'

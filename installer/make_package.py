@@ -31,7 +31,7 @@ TOP = "iss-deluxe"   # pasta de dentro do zip
 NEVER_EXT = (".cue", ".iso", ".img", ".chd", ".ecm", ".pbp")
 FRAMEWORK = f"{GAME}/psxrecomp/"   # o framework traz a OpenBIOS (.bin) e memcards de teste
 NEVER_EXT_OUTSIDE_FRAMEWORK = (".bin", ".mcd", ".log")
-NEVER_DIRS = ("disc/", "bios/", "modkit_data/", f"{GAME}/generated/", f"{GAME}/saves/",
+NEVER_DIRS = ("disc/", "bios/", "modkit_data/", ".ferramentas/", f"{GAME}/generated/", f"{GAME}/saves/",
               f"{GAME}/build-", f"{GAME}/.cache/")
 ALLOWED_IN_NEVER_DIRS = ("disc/README.md", "disc/.gitkeep", "bios/README.md", "bios/.gitkeep")
 
@@ -137,7 +137,7 @@ def main():
             st = os.stat(full)
             info = zipfile.ZipInfo(f"{TOP}/{f}", time.localtime(st.st_mtime)[:6])
             info.compress_type = zipfile.ZIP_DEFLATED
-            mode = 0o755 if st.st_mode & stat.S_IXUSR or f.endswith(".sh") else 0o644
+            mode = 0o755 if st.st_mode & stat.S_IXUSR or f.endswith((".sh", ".command")) else 0o644
             info.external_attr = (stat.S_IFREG | mode) << 16
             with open(full, "rb") as fh:
                 data = fh.read()

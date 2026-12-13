@@ -5,7 +5,10 @@
 # 2. windows-test  (Windows) extracts the .zip and checks it with Windows PowerShell 5.1, the
 #                  same one players use: the .ps1 scripts must parse, and setup.ps1 must run
 #                  up to the disc check (a fake disc, which must be refused).
-# 3. release       only for a tag v* (e.g. v0.2.0) and only if both passed: creates the GitHub
+# 3. unix-test     (Ubuntu, macOS) extracts the .zip and runs setup.sh with the portable build
+#                  tools: they must download, extract and compile a test program, and setup.sh
+#                  must run up to the disc check (a fake disc, which must be refused).
+# 4. release       only for a tag v* (e.g. v0.2.0) and only if all passed: creates the GitHub
 #                  Release with the .zip. releases/latest/download/iss-deluxe-recomp.zip
 #                  always points to the newest one.
 #
@@ -65,7 +68,7 @@ jobs:
           }
           if ($falhou) { exit 1 }
 
-      - name: setup.ps1 runs up to the disc check (fake disc must be refused)
+      - name: setup.ps1 downloads the build tools and runs up to the disc check (fake disc must be refused)
         run: |
           # Disco falso numa pasta com espaço no nome, escolhida como pasta (como na janela).
           $disco = 'C:\disco falso'
@@ -81,6 +84,8 @@ jobs:
           Write-Host $saida
           if ($saida -match 'ParserError|UnexpectedToken') { Write-Host '::error::setup.ps1 has a parse error'; exit 1 }
           if ($saida -notmatch '==> \[3/7\]') { Write-Host '::error::setup.ps1 did not reach step 3'; exit 1 }
+          # Sem Python no sistema: o do pacote de ferramentas (baixado pelo setup) tem de rodar.
+          if ($saida -notmatch 'do pacote de ferramentas') { Write-Host '::error::the build tools Python did not run'; exit 1 }
           if ($codigo -eq 0 -or $saida -notmatch 'SLES-00511') { Write-Host '::error::the fake disc was not refused'; exit 1 }
           Write-Host "OK: setup.ps1 ran steps 1-3 and refused the fake disc (exit code $codigo)"
           exit 0
@@ -101,8 +106,51 @@ jobs:
           Write-Host "OK: setup.ps1 refused the [ ] folder (exit code $codigo)"
           exit 0
 
+  unix-test:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: iss-deluxe-recomp
+          path: dist
+
+      - name: Extract like the README says (home folder)
+        run: unzip -q dist/iss-deluxe-recomp.zip -d "$HOME"
+
+      - name: setup.sh installs the portable tools and refuses a fake disc
+        env:
+          ISS_FERRAMENTAS: portatil   # the runners have cmake/python: force the path most players get
+        run: |
+          disco="$HOME/disco falso"
+          mkdir -p "$disco"
+          head -c 4704 /dev/zero > "$disco/teste.bin"
+          printf 'FILE "teste.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' > "$disco/teste.cue"
+          set +e
+          bash "$HOME/iss-deluxe/setup.sh" --sim --sem-modkit --sem-atalho "$disco" > saida.txt 2>&1
+          codigo=$?
+          set -e
+          cat saida.txt
+          grep -q 'pacote portátil' saida.txt || { echo '::error::the portable Python did not run'; exit 1; }
+          grep -q '==> \[3/7\]' saida.txt || { echo '::error::setup.sh did not reach step 3'; exit 1; }
+          if [ "$codigo" -eq 0 ] || ! grep -q 'SLES-00511' saida.txt; then
+            echo '::error::the fake disc was not refused'; exit 1
+          fi
+          echo "OK: setup.sh ran steps 1-3 and refused the fake disc (exit code $codigo)"
+
+      - name: The portable tools compile and link a C++ program
+        run: |
+          . "$HOME/iss-deluxe/.ferramentas/pack/env.sh"
+          printf '#include <cstdio>\nint main(){ std::puts("ok"); }\n' > t.cpp
+          "$CXX" t.cpp -o t
+          ./t
+
   release:
-    needs: [package, windows-test]
+    needs: [package, windows-test, unix-test]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:

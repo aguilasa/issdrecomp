@@ -21,8 +21,9 @@ Confira se você tem tudo:
 
 - ✅ **O arquivo do jogo**: um `.zip`, ou uma pasta com o par `.bin` + `.cue`, da **versão europeia**
   (código **SLES-00511**). [Como saber se o meu serve?](#o-meu-arquivo-do-jogo-serve)
-- ✅ **4 GB livres** no computador
-- ✅ **Internet** durante a instalação (o Git **não** é necessário)
+- ✅ **6 GB livres** no computador (8 GB no Linux, na primeira vez)
+- ✅ **Internet** durante a instalação. **Não** é preciso instalar Python, Git nem nenhum outro
+  programa: o instalador baixa sozinho as ferramentas de que precisa.
 - ✅ **De 20 a 45 minutos** (23 min num PC de 8 núcleos). Quase todo o tempo é só esperar.
 
 Agora escolha o seu sistema e siga os passos **na ordem**:
@@ -34,7 +35,7 @@ Agora escolha o seu sistema e siga os passos **na ordem**:
 
 ## 🪟 Windows
 
-*Windows 10 ou 11.*
+*Windows 10 ou 11, de 64 bits.*
 
 ### Passo 1: baixe o pacote
 
@@ -52,6 +53,11 @@ Isso cria a pasta **`C:\Jogos\iss-deluxe`**. Um caminho curto como esse evita pr
 compilação (o Windows tem limite para o tamanho dos caminhos), e fora da Área de Trabalho
 e de Documentos o OneDrive não tenta sincronizar os 4 GB do jogo montado.
 
+> Extraiu em outro lugar? Sem problema: se a pasta atrapalhar a instalação (caminho longo,
+> OneDrive, colchetes `[ ]`, ou se você abriu o instalador sem extrair o `.zip`), o
+> instalador avisa e oferece **copiar tudo para `C:\Jogos\iss-deluxe`** e continuar de lá.
+> Clique em **Sim**.
+
 ### Passo 3: abra o instalador
 
 Abra a pasta **`C:\Jogos\iss-deluxe`** e clique duas vezes em **`Install.bat`**.
@@ -65,20 +71,21 @@ Abre a janela do instalador, no idioma do Windows. Para trocar entre **portuguê
 
 ### Passo 4: escolha o jogo e instale
 
-1. Em **"1. Onde está o jogo original?"**, marque o que você tem:
-   - **Um arquivo**: o `.zip`, o `.cue` ou o `.bin`;
-   - **Uma pasta**: a pasta onde estão o `.cue` e o `.bin`.
-2. Clique em **Procurar...** e escolha o arquivo ou a pasta. Também dá para **arrastar** o
-   arquivo ou a pasta para a janela. Se o jogo estiver em Downloads, na Área de Trabalho ou
-   em Documentos com o nome original, ele já aparece escolhido.
+1. Em **"1. Escolha o jogo original"**, clique em:
+   - **Escolher arquivo...** se você tem o `.zip`, o `.cue` ou o `.bin`;
+   - **Escolher pasta...** se você tem a pasta onde estão o `.cue` e o `.bin`.
+
+   Também dá para **arrastar** o arquivo ou a pasta para a janela. Se o jogo estiver em
+   Downloads, na Área de Trabalho ou em Documentos com o nome original, ele já aparece
+   escolhido.
 3. Confira a mensagem logo abaixo:
    - em **verde**, **"✔ Parece certo"**: pode seguir;
    - em **laranja**, **"Atenção"**: o `.bin` não tem o tamanho da versão europeia e a
      instalação deve recusá-lo ([o meu arquivo serve?](#o-meu-arquivo-do-jogo-serve));
    - em **vermelho**: a mensagem diz o que falta (por exemplo, o `.bin` longe do `.cue`).
 4. Clique em **Instalar**. O instalador copia o jogo para a pasta `disc` (o seu arquivo
-   original não muda) e monta tudo sozinho. Se faltar o **Python**, ele é instalado: se o
-   Windows pedir permissão, clique em **Sim**.
+   original não muda), baixa as ferramentas de compilação (uns 200 MB, só na primeira vez)
+   e monta tudo sozinho. Não pede permissão de administrador.
 5. Espere a barra chegar ao fim (de 20 a 45 minutos). A etapa mais longa é
    **"[5/7] Compilando o jogo"**, que mostra *parte 812 de 1101* e assim por diante.
    **Mostrar detalhes** mostra tudo o que está acontecendo. Para parar, clique em
@@ -97,7 +104,7 @@ Clique duas vezes no atalho **ISS Deluxe Recomp** na **Área de Trabalho** (ou e
 <details>
 <summary>Prefere usar o Git ou o terminal?</summary>
 
-Com o Git, atualizar fica mais fácil (`git pull`). No PowerShell:
+Com o Git, atualizar fica mais fácil (`git pull`). Só neste caso é preciso ter o Git. No PowerShell:
 
 ```powershell
 winget install --id Git.Git -e
@@ -125,7 +132,8 @@ abre uma janela para escolher o arquivo.
 
 ## 🐧 Linux
 
-*Testado no CachyOS (Arch). Deve funcionar em Ubuntu, Debian, Mint, Fedora e derivados.*
+*Testado no CachyOS (Arch). Deve funcionar em Ubuntu, Debian, Mint, Fedora, Steam Deck e
+derivados (computadores de 64 bits, x86_64). Não precisa de senha nem de instalar nada.*
 
 ### Passo 1: baixe o pacote
 
@@ -161,8 +169,10 @@ As janelas abrem no idioma do sistema. Para escolher o idioma, rode com `--lang`
 2. Escolha o arquivo ou a pasta. A janela já abre na pasta Downloads.
 3. Confira o resumo e clique em **Instalar**. O instalador copia o jogo para a pasta `disc`
    (o seu arquivo original não muda) e monta tudo sozinho.
-4. Se faltar algum programa (compilador, cmake, Python...), aparece uma janela pedindo a
-   **sua senha**: digite e confirme. O instalador instala o que falta.
+4. Na primeira vez, ele baixa as ferramentas de compilação (até 830 MB: compilador, cmake e
+   Python) para a pasta `iss-deluxe/.ferramentas`. Nada é instalado no sistema e **não
+   pede senha**. Se o seu sistema já tiver tudo (cmake, ninja, gcc/clang, Python 3.11+ e
+   SDL3), ele usa o que já está instalado e pula o download.
 5. Espere a barra chegar ao fim (de 20 a 45 minutos). Para parar, clique em **Cancelar**:
    depois, abrindo o instalador de novo, ele continua de onde parou.
 
@@ -200,8 +210,9 @@ um **espaço** no final), **arraste o arquivo ou a pasta do jogo** para o termin
 bash ~/iss-deluxe/setup.sh '/home/voce/Downloads/International Superstar Soccer Deluxe (Europe).zip'
 ```
 
-Se faltar algum programa, o setup pergunta **"Quer que eu instale agora?"**: aperte
-**Enter** e digite a sua senha. Aparece muito texto e avisos (`warning`): é normal.
+Aparece muito texto e avisos (`warning`): é normal. Para escolher entre as ferramentas do
+sistema e as portáteis, use `ISS_FERRAMENTAS=sistema` ou `ISS_FERRAMENTAS=portatil` antes
+do comando.
 </details>
 
 ---
@@ -210,47 +221,40 @@ Se faltar algum programa, o setup pergunta **"Quer que eu instale agora?"**: ape
 
 *Ainda não testado no Mac. Se você testar, conte para nós abrindo uma issue.*
 
-### Passo 1: instale as ferramentas da Apple e o Homebrew
-
-Abra o **Terminal** (aperte **Cmd + Espaço**, digite **Terminal** e aperte **Enter**) e
-cole o comando abaixo. Abre uma janela da Apple: clique em **Instalar** e espere terminar.
-Isso instala o compilador.
-
-```bash
-xcode-select --install
-```
-
-Depois instale o [Homebrew](https://brew.sh/lang/pt-br/) (uma "loja de programas" para o
-terminal). Cole o comando que aparece no site dele e siga as instruções na tela.
-
-### Passo 2: baixe e extraia o pacote
+### Passo 1: baixe e extraia o pacote
 
 Clique para baixar: **[iss-deluxe-recomp.zip](https://github.com/issdrecomp/issdrecomp/releases/latest/download/iss-deluxe-recomp.zip)**.
 Na pasta **Downloads**, clique duas vezes no `.zip` para extrair (o Safari às vezes já
 extrai sozinho). Arraste a pasta **`iss-deluxe`** para a sua **pasta pessoal** (a da
 casinha, com o seu nome).
 
-### Passo 3: abra o instalador
+### Passo 2: abra o instalador
 
-No Terminal, cole e aperte **Enter**:
+Na pasta **`iss-deluxe`**, clique duas vezes em **`Install.command`**.
 
-```bash
-bash ~/iss-deluxe/install.sh
-```
+> Se o Mac disser que **não pode abrir** o arquivo porque ele é de um desenvolvedor não
+> identificado: clique nele com o **botão direito** (ou Control + clique), escolha **Abrir**
+> e, na mensagem, clique em **Abrir** de novo. Só na primeira vez.
+>
+> Ou, no **Terminal** (Cmd + Espaço, digite **Terminal**, Enter), cole e aperte Enter:
+> `bash ~/iss-deluxe/install.sh`
 
 As janelas abrem no idioma do Mac. Para escolher: `--lang pt`, `--lang en` ou `--lang es`
-no fim do comando.
+no fim do comando do Terminal.
 
-### Passo 4: escolha o jogo e instale
+### Passo 3: escolha o jogo e instale
 
 1. Clique em **Um arquivo** (o `.zip`, o `.cue` ou o `.bin`) ou em **Uma pasta** (a pasta
    com o `.cue` e o `.bin`) e escolha o arquivo ou a pasta.
 2. Confira o resumo e clique em **Instalar**. A instalação continua numa janela do
    **Terminal**.
-3. Se faltar algum programa, aparece **"Quer que eu instale agora?"**: aperte **Enter**.
+3. Se o Mac ainda não tiver as **ferramentas de linha de comando da Apple** (o compilador),
+   abre uma janela da Apple: clique em **Instalar** e espere. A instalação do jogo continua
+   sozinha quando elas terminarem. O resto (cmake, Python) o instalador baixa sozinho: não
+   precisa do Homebrew.
 4. Espere aparecer **"✅ Instalação concluída!"** (de 20 a 45 minutos).
 
-### Passo 5: jogue! ⚽
+### Passo 4: jogue! ⚽
 
 No Terminal: `~/iss-deluxe/jogar.sh`.
 
@@ -283,9 +287,9 @@ bem mais rápido, porque só o que mudou é refeito.
 
 | Etapa | Tempo | O que acontece |
 |---|---|---|
-| **[1/7]** Conferindo os programas | segundos | Uma linha ✔ para cada programa. Se faltar algo, oferece instalar |
+| **[1/7]** Conferindo o computador e os programas | segundos (até 15 min na 1ª vez, no Linux e no Mac) | Confere o sistema, a pasta e o espaço livre. No Linux e no Mac, baixa as ferramentas de compilação se o sistema não tiver todas |
 | **[2/7]** Preparando o disco | até 1 min | Copia o jogo para a pasta `disc`: extrai o `.zip` ou copia o `.cue` e o `.bin` (se você escolheu uma pasta, acha os dois nela) |
-| **[3/7]** Baixando o framework e conferindo o disco | 1 a 5 min | Baixa as partes do projeto e confere se o jogo é a versão certa |
+| **[3/7]** Baixando as ferramentas e conferindo o disco | 1 a 10 min | No Windows, baixa as ferramentas de compilação (só na primeira vez). Confere se o jogo é a versão certa |
 | **[4/7]** Traduzindo o jogo para código C | 1 a 5 min | Converte o jogo do PlayStation em código de PC |
 | **[5/7]** Compilando | 15 a 40 min | **A etapa mais longa.** A barra mostra *parte 812 de 1101*. Nos detalhes aparecem centenas de linhas e avisos: é normal |
 | **[6/7]** Extraindo os arquivos para o ModKit | ~1 min | Prepara o editor de times e uniformes |
@@ -324,9 +328,10 @@ para procurar um pedaço da mensagem que você recebeu.
 <details>
 <summary><b>"Faltam programas: cmake" (ou ninja, Python, compilador)</b></summary>
 
-O instalador instala sozinho: no Linux aparece uma janela pedindo a sua senha; no Windows,
-o Windows pede permissão (clique em **Sim**). Se você recusou ou a instalação falhou, a
-mensagem mostra o comando para fazer à mão, por exemplo:
+Só acontece no Linux em processadores ARM (Raspberry Pi e afins), que não têm as ferramentas
+portáteis, ou com `ISS_FERRAMENTAS=sistema`. O instalador oferece instalar o que falta (pede
+a sua senha). Se você recusou ou a instalação falhou, a mensagem mostra o comando para fazer
+à mão, por exemplo:
 
 ```
 ✘ Faltam programas: cmake.
@@ -410,7 +415,8 @@ uma cópia`.
 ✘ Pouco espaço livre: 2 GB nesta partição. A instalação precisa de uns 4 GB.
 ```
 
-Esvazie a lixeira, apague downloads antigos e rode de novo. Se a instalação parar no meio
+O jogo montado ocupa uns 4 GB. Na primeira vez, as ferramentas de compilação precisam de
+mais uns 2 GB (no Windows, no disco `C:`) ou 4 GB (no Linux). Esvazie a lixeira, apague downloads antigos e rode de novo. Se a instalação parar no meio
 com `No space left on device` (ou `Não há espaço disponível`), libere espaço e rode de novo:
 ela continua de onde parou.
 </details>
@@ -427,8 +433,9 @@ prefira `C:\Jogos` no Windows e a sua pasta pessoal no Linux e no Mac (passo 2).
 <summary><b>"O caminho desta pasta tem colchetes [ ]"</b></summary>
 
 A compilação não funciona numa pasta cujo caminho tem `[` ou `]`, por exemplo
-`D:\Jogos [GitHub]\iss-deluxe`. Mova a pasta `iss-deluxe` para `C:\Jogos` (passo 2), ou
-renomeie a pasta de fora tirando os colchetes, e abra o instalador de novo.
+`D:\Jogos [GitHub]\iss-deluxe`. No Windows, o instalador oferece copiar tudo para
+`C:\Jogos\iss-deluxe`: clique em **Sim**. Ou mova a pasta `iss-deluxe` para `C:\Jogos`
+(passo 2), ou renomeie a pasta de fora tirando os colchetes, e abra o instalador de novo.
 </details>
 
 <details>
@@ -449,10 +456,42 @@ incompleto. Apague a pasta e baixe o pacote do passo 1
 </details>
 
 <details>
-<summary><b>Windows: erro de caminho longo ("path too long", "nome de arquivo muito longo")</b></summary>
+<summary><b>Windows: "O caminho desta pasta é comprido demais" (ou "path too long")</b></summary>
 
-A pasta do projeto está num caminho comprido demais. Mova a pasta `iss-deluxe` para
-`C:\Jogos` (passo 2) e abra o instalador de novo.
+A pasta do projeto está num caminho comprido demais (o limite é de 70 letras). Ao abrir, o
+instalador oferece copiar tudo para `C:\Jogos\iss-deluxe`: clique em **Sim**. Ou mova a
+pasta `iss-deluxe` para `C:\Jogos` (passo 2) e abra o instalador de novo.
+</details>
+
+<details>
+<summary><b>Windows: "Acesso controlado a pastas" / "alteração não autorizada bloqueada"</b></summary>
+
+A proteção contra ransomware da Segurança do Windows impede programas desconhecidos (como o
+compilador) de gravar em Documentos, Área de Trabalho e Imagens. O instalador percebe e
+oferece copiar tudo para `C:\Jogos\iss-deluxe`, que não é protegida: clique em **Sim**.
+</details>
+
+<details>
+<summary><b><code>CERTIFICATE_VERIFY_FAILED</code> ou "Não foi possível baixar as ferramentas de compilação"</b></summary>
+
+```
+Toolchain ensure: toolchain download failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate
+Cannot build emitters: no portable toolchain and no cmake+ninja on PATH.
+```
+
+O Windows bloqueou um download que o instalador precisa (as ferramentas de compilação,
+uns 200 MB). Isso acontece em Windows recém-instalado, com antivírus que inspeciona
+conexões (Kaspersky, Avast, ESET...) ou em rede de empresa/escola.
+
+1. **Atualize o projeto** para a versão mais nova (o instalador novo faz esse download
+   pelo próprio Windows, o que evita o erro) e abra o `Install.bat` de novo.
+2. Se ainda falhar, baixe o arquivo do seu sistema **pelo navegador**:
+   - Windows: [cmake-clang-v1-windows-x64.zip](https://github.com/RetroPortingToolKit/RetroPorting-Toolchains/releases/latest/download/cmake-clang-v1-windows-x64.zip)
+   - Linux: [cmake-clang-v1-linux-x64.zip](https://github.com/RetroPortingToolKit/RetroPorting-Toolchains/releases/latest/download/cmake-clang-v1-linux-x64.zip)
+   - Mac: [cmake-clang-v1-macos-universal.zip](https://github.com/RetroPortingToolKit/RetroPorting-Toolchains/releases/latest/download/cmake-clang-v1-macos-universal.zip)
+
+   Deixe-o na pasta **Downloads** (sem extrair) e abra o instalador de novo: ele acha o
+   arquivo sozinho. No Linux e no Mac, um download interrompido continua de onde parou.
 </details>
 
 <details>
@@ -469,7 +508,9 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 <details>
 <summary><b>Windows: clico no Install.bat e nada acontece</b></summary>
 
-Abra o PowerShell, entre na pasta (`cd C:\Jogos\iss-deluxe`) e rode este comando para ver
+Se aparecer uma janela preta pedindo para **extrair o .zip primeiro**, é isso: você abriu o
+`Install.bat` de dentro do `.zip`. Extraia (passo 2) e abra o `Install.bat` da pasta
+extraída. Se não aparecer nada, abra o PowerShell, entre na pasta (`cd C:\Jogos\iss-deluxe`) e rode este comando para ver
 a mensagem de erro:
 
 ```powershell
@@ -534,9 +575,11 @@ Se você instalou com o Git: `git pull` na pasta `iss-deluxe` e abra o instalado
 3. Apague o atalho:
    - **Windows:** o atalho **ISS Deluxe Recomp** da Área de Trabalho;
    - **Linux:** rode `rm ~/.local/share/applications/iss-deluxe-recomp.desktop`.
-4. Opcional, no Windows: apague a pasta `%LOCALAPPDATA%\retcomm\toolchains` (cole esse
-   endereço na barra do Explorador de Arquivos). São as ferramentas de compilação baixadas
-   pelo instalador.
+4. Opcional, no Windows: apague a pasta `%USERPROFILE%\.local\share\retcomm\toolchains`
+   (cole esse endereço na barra do Explorador de Arquivos; em versões antigas era
+   `%LOCALAPPDATA%\retcomm\toolchains`). São as ferramentas de compilação baixadas
+   pelo instalador. No Linux e no Mac elas ficam dentro de `iss-deluxe/.ferramentas` e saem
+   junto com a pasta.
 
 ---
 

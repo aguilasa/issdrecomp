@@ -13,6 +13,11 @@
 # framework (submódulos + patches), gera o código C do jogo, compila, extrai os
 # arquivos para o ModKit e cria um atalho no menu de aplicativos.
 # Tudo o que aparece na tela também é gravado em setup.log.
+#
+# Ferramentas de compilação: se o sistema já tem tudo (cmake, ninja, compilador, Python
+# 3.11+ e, no Linux, o SDL3), usa as do sistema. Senão, baixa um pacote portátil (cmake,
+# clang, SDL3 e Python) para a pasta .ferramentas/ do projeto: não precisa de senha nem
+# de instalar nada no sistema. Para forçar: ISS_FERRAMENTAS=portatil ou =sistema.
 set -eEuo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -66,15 +71,64 @@ case "$ROOT" in
 esac
 
 # --- Programas necessários -------------------------------------------------
-step "[1/7] Conferindo os programas necessários (alguns segundos)"
+step "[1/7] Conferindo os programas e as ferramentas de compilação (na primeira vez, até 15 minutos)"
 
-OS="$(uname -s)"; PM=""
+OS="$(uname -s)"; ARCH="$(uname -m)"; PM=""
 if [ "$OS" = Darwin ]; then PM=brew
 elif command -v pacman  >/dev/null 2>&1; then PM=pacman
 elif command -v apt-get >/dev/null 2>&1; then PM=apt
 elif command -v dnf     >/dev/null 2>&1; then PM=dnf
 elif command -v zypper  >/dev/null 2>&1; then PM=zypper
 fi
+
+# Pacote portátil de ferramentas (o mesmo que o psxrecomp usa): cmake, ninja, Python 3.12
+# e, no Linux, clang + sysroot + SDL3. No Mac o compilador é o da Apple.
+TC_DIR="$ROOT/.ferramentas"
+TC_PACK="$TC_DIR/pack"
+case "$OS:$ARCH" in
+  Linux:x86_64|Linux:amd64) TC_ASSET="cmake-clang-v1-linux-x64.zip";      TC_MB=830; TC_GB=4 ;;
+  Darwin:*)                 TC_ASSET="cmake-clang-v1-macos-universal.zip"; TC_MB=100; TC_GB=1 ;;
+  *)                        TC_ASSET="";                                   TC_MB=0;   TC_GB=0 ;;
+esac
+TC_URL="https://github.com/RetroPortingToolKit/RetroPorting-Toolchains/releases/latest/download/$TC_ASSET"
+
+py_ok() { [ -n "${1:-}" ] && "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; }
+has() { for c in "$@"; do command -v "$c" >/dev/null 2>&1 && return 0; done; return 1; }
+# O sistema já tem tudo para compilar? (no Mac o compilador é conferido à parte)
+native_tools() {
+  has cmake && has ninja ninja-build && has cc gcc clang && has c++ g++ clang++ \
+    && py_ok "$(command -v python3 || true)"
+}
+
+MODO="${ISS_FERRAMENTAS:-auto}"
+if [ "$MODO" != sistema ] && [ "$MODO" != portatil ]; then
+  if [ -z "$TC_ASSET" ]; then MODO=sistema           # sem pacote para este processador (ex.: ARM)
+  elif [ -x "$TC_PACK/bin/cmake" ]; then MODO=portatil # já baixado numa instalação anterior
+  elif native_tools && { [ "$OS" = Darwin ] || [ -f "$GAME/build-release/CMakeCache.txt" ] \
+         || { has pkg-config && pkg-config --exists sdl3 2>/dev/null; }; }; then
+    MODO=sistema
+  else MODO=portatil; fi
+fi
+if [ "$MODO" = portatil ] && [ -z "$TC_ASSET" ]; then
+  die "Não há ferramentas portáteis para este computador ($OS $ARCH)." \
+      "Rode sem ISS_FERRAMENTAS=portatil para usar as do sistema."
+fi
+
+# Mac: o compilador vem das ferramentas de linha de comando da Apple. Se faltarem, abre a
+# janela de instalação da Apple e espera.
+if [ "$OS" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
+  warn "Faltam as ferramentas de linha de comando da Apple (o compilador)."
+  echo "  Abriu uma janela da Apple: clique em Instalar e espere terminar (5 a 20 minutos)."
+  echo "  A instalação continua sozinha quando elas estiverem prontas."
+  xcode-select --install >/dev/null 2>&1 || true
+  for _ in $(seq 1 360); do xcode-select -p >/dev/null 2>&1 && break; sleep 10; done
+  xcode-select -p >/dev/null 2>&1 \
+    || die "As ferramentas de linha de comando da Apple não foram instaladas." \
+           "No Terminal, rode:  xcode-select --install" \
+           "Clique em Instalar, espere terminar e abra o instalador de novo."
+  ok "ferramentas de linha de comando da Apple"
+fi
+
 # Nome do pacote de cada ferramenta em cada gerenciador.
 pkg() {
   case "$PM:$1" in
@@ -110,23 +164,18 @@ check_tools() {
 MISSING=(); PKGS=""
 # O Git só é preciso na cópia feita com 'git clone'. O pacote .zip já vem completo.
 if [ -e "$ROOT/.git" ]; then need "git" git git; fi
+[ "$MODO" = portatil ] && return 0   # o resto vem no pacote portátil
 need "cmake"            cmake  cmake
 need "ninja"            ninja  ninja ninja-build
 need "compilador C"     cc     cc gcc clang
 need "compilador C++"   cc     c++ g++ clang++
 
 PY="$(command -v python3 || command -v python || true)"
-if [ -n "$PY" ] && "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+if py_ok "$PY"; then
   ok "Python $("$PY" -c 'import platform; print(platform.python_version())')"
 else
   if [ -n "$PY" ]; then warn "O Python instalado é antigo ($("$PY" --version 2>&1)). É preciso 3.11 ou mais novo."; fi
   MISSING+=("Python 3.11+"); add_pkg "$(pkg python)"
-fi
-
-XCODE_MSG=""
-if [ "$OS" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
-  MISSING+=("ferramentas de linha de comando da Apple")
-  XCODE_MSG="Antes, rode também:  xcode-select --install"
 fi
 }
 check_tools
@@ -139,7 +188,8 @@ run_install() {
   elif command -v pkexec >/dev/null 2>&1; then pkexec sh -c "${cmd//sudo /}"
   else return 1; fi
 }
-if [ ${#MISSING[@]} -gt 0 ] && [ -n "$PM" ] && [ -n "$PKGS" ] && [ -z "$XCODE_MSG" ] && { [ -t 0 ] || [ "$SIM" = 1 ]; }; then
+if [ ${#MISSING[@]} -gt 0 ] && [ -n "$PM" ] && [ -n "$PKGS" ] && { [ "$PM" != brew ] || has brew; } \
+   && { [ -t 0 ] || [ "$SIM" = 1 ]; }; then
   printf '\n  %sFaltam programas: %s.%s\n' "$Y$B" "$(IFS=,; echo "${MISSING[*]}" | sed 's/,/, /g')" "$N"
   printf '  Para instalar, vou rodar:  %s\n' "$(install_cmd -y "$PKGS")"
   if [ "$SIM" = 1 ]; then
@@ -162,26 +212,152 @@ if [ ${#MISSING[@]} -gt 0 ]; then
   die "Faltam programas: $(IFS=,; echo "${MISSING[*]}" | sed 's/,/, /g')." \
       "" "Copie e cole este comando no terminal e aperte Enter (ele vai pedir a sua senha):" \
       "" "    $(install_cmd "$PKGS")" \
-      "$XCODE_MSG" \
       "Depois rode de novo:  bash setup.sh"
 fi
 
-# SDL3 é recomendado: sem ele, o build baixa e compila uma cópia (mais lento, precisa de internet).
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sdl3 2>/dev/null; then
-  ok "SDL3 $(pkg-config --modversion sdl3)"
-else
-  warn "SDL3 não encontrado. O setup vai baixar uma cópia (demora mais). Para usar a do sistema:"
-  warn "  $(install_cmd "$(pkg sdl3)")"
+if [ "$MODO" = sistema ]; then
+  # SDL3 é recomendado: sem ele, o build baixa e compila uma cópia (mais lento, precisa de internet).
+  if [ "$OS" = Darwin ] || { has pkg-config && pkg-config --exists sdl3 2>/dev/null; }; then
+    [ "$OS" = Darwin ] || ok "SDL3 $(pkg-config --modversion sdl3)"
+  else
+    warn "SDL3 não encontrado. O setup vai baixar uma cópia (demora mais). Para usar a do sistema:"
+    warn "  $(install_cmd "$(pkg sdl3)")"
+  fi
 fi
 
-# Espaço livre: imagem (270 MB) + C gerado (~2 GB) + build (~650 MB) + ModKit (~100 MB).
+# Espaço livre: imagem (270 MB) + C gerado (~2 GB) + build (~650 MB) + ModKit (~100 MB),
+# mais as ferramentas portáteis, se ainda não foram baixadas.
 free_kb="$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')"
 free_gb=$(( free_kb / 1024 / 1024 ))
-if [ ! -d "$GAME/generated" ] && [ "$free_kb" -lt $(( 4 * 1024 * 1024 )) ]; then
-  die "Pouco espaço livre: ${free_gb} GB nesta partição. A instalação precisa de uns 4 GB." \
+need_gb=0
+[ -d "$GAME/generated" ] || need_gb=4
+if [ "$MODO" = portatil ] && [ ! -x "$TC_PACK/bin/cmake" ]; then need_gb=$(( need_gb + TC_GB )); fi
+if [ "$free_kb" -lt $(( need_gb * 1024 * 1024 )) ]; then
+  die "Pouco espaço livre: ${free_gb} GB nesta partição. A instalação precisa de uns ${need_gb} GB." \
       "Libere espaço (esvazie a lixeira, apague downloads antigos) e rode de novo."
 fi
 ok "espaço livre: ${free_gb} GB"
+
+# --- Ferramentas portáteis ---------------------------------------------------
+baixar() {  # baixar <url> <destino>: retoma um download interrompido
+  if has curl; then
+    curl -fL --retry 5 --retry-delay 3 --connect-timeout 30 -sS -C - -o "$2" "$1" \
+      || { rm -f "$2"; curl -fL --retry 5 --retry-delay 3 --connect-timeout 30 -sS -o "$2" "$1"; }
+  elif has wget; then
+    wget -q -c -O "$2" "$1" || { rm -f "$2"; wget -q -O "$2" "$1"; }
+  else
+    local p; p="$(command -v python3 || true)"
+    [ -n "$p" ] || return 127
+    "$p" -c 'import shutil, sys, urllib.request as u
+with u.urlopen(sys.argv[1], timeout=120) as r, open(sys.argv[2], "wb") as f: shutil.copyfileobj(r, f, 1 << 20)' "$1" "$2"
+  fi
+}
+# Extrai o pacote. No zip, clang, clang++, cc... são cópias do mesmo binário (270 MB
+# cada); com o Python, as cópias viram links para o arquivo de nome canônico (clang-22,
+# lld) e o pacote ocupa uns 1,5 GB a menos. O nome do arquivo real importa: o clang
+# decide o modo por ele (um "clang-cpp" real só pré-processaria).
+extrair() {  # extrair <zip> <pasta>
+  local p; p="$(command -v python3 || true)"
+  if [ -n "$p" ] && "$p" -c 'import zipfile' 2>/dev/null; then
+    "$p" - "$1" "$2" <<'EOF'
+import os, re, shutil, stat, sys, zipfile
+zpath, dest = sys.argv[1], sys.argv[2]
+CANON = re.compile(r"^(clang-\d+|lld|lib.+\.so\.\d+(\.\d+)+)$")
+with zipfile.ZipFile(zpath) as z:
+    infos = [i for i in z.infolist()
+             if not i.filename.startswith("/") and ".." not in i.filename.split("/")]
+    groups = {}
+    for i in infos:
+        if not i.filename.endswith("/") and i.file_size > (1 << 20):
+            groups.setdefault((os.path.dirname(i.filename), i.CRC, i.file_size), []).append(i)
+    link_to = {}
+    for members in groups.values():
+        canon = [m for m in members if CANON.match(os.path.basename(m.filename))]
+        if len(members) > 1 and canon:
+            real = max(canon, key=lambda m: len(m.filename))
+            for m in members:
+                if m is not real:
+                    link_to[m.filename] = os.path.basename(real.filename)
+    for info in infos:
+        name = info.filename
+        target = os.path.join(dest, name)
+        if name.endswith("/"):
+            os.makedirs(target, exist_ok=True); continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.lexists(target):
+            os.remove(target)
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            os.symlink(z.read(info).decode("utf-8"), target); continue
+        if name in link_to:
+            os.symlink(link_to[name], target); continue
+        with z.open(info) as fi, open(target, "wb") as fo:
+            shutil.copyfileobj(fi, fo, 1 << 20)
+        if mode & 0o777:
+            os.chmod(target, mode & 0o777)
+EOF
+  elif has unzip; then unzip -q -o "$1" -d "$2"
+  elif has bsdtar; then bsdtar -xf "$1" -C "$2"
+  elif [ "$OS" = Darwin ]; then ditto -x -k "$1" "$2"
+  else return 127; fi
+}
+pack_ok() { [ -x "$TC_PACK/bin/cmake" ] && "$TC_PACK/bin/cmake" --version >/dev/null 2>&1 \
+            && [ -f "$TC_PACK/env.sh" ] && py_ok "$TC_PACK/python/bin/python3"; }
+
+if [ "$MODO" = portatil ]; then
+  if pack_ok; then
+    ok "ferramentas de compilação (pacote portátil já baixado)"
+  else
+    mkdir -p "$TC_DIR"
+    # Quem baixou pelo navegador (rede que bloqueia o download) deixa o zip em Downloads.
+    zip=""
+    for z in "$ROOT/$TC_ASSET" "$HOME/Downloads/$TC_ASSET" "$(xdg-user-dir DOWNLOAD 2>/dev/null || echo /nonexistent)/$TC_ASSET"; do
+      if [ -f "$z" ]; then zip="$z"; echo "  usando $z"; break; fi
+    done
+    baixado=0
+    if [ -z "$zip" ]; then
+      zip="$TC_DIR/$TC_ASSET"
+      echo "  baixando as ferramentas de compilação (uns $TC_MB MB, só na primeira vez)..."
+      if ! baixar "$TC_URL" "$zip.part"; then
+        die "Não foi possível baixar as ferramentas de compilação." \
+            "Confira a internet e rode de novo: o download continua de onde parou." \
+            "Se a sua rede bloqueia o download, baixe pelo navegador este arquivo e deixe-o na" \
+            "pasta Downloads (sem extrair):" \
+            "    $TC_URL" \
+            "Depois rode o instalador de novo: ele acha o arquivo sozinho."
+      fi
+      mv -f "$zip.part" "$zip"; baixado=1
+    fi
+    echo "  extraindo as ferramentas..."
+    rm -rf "$TC_DIR/novo" "$TC_PACK"; mkdir -p "$TC_DIR/novo"
+    if ! extrair "$zip" "$TC_DIR/novo"; then
+      rm -rf "$TC_DIR/novo"; [ "$baixado" = 1 ] && rm -f "$zip"
+      die "Não foi possível extrair as ferramentas de compilação ($zip)." \
+          "O arquivo pode ter vindo incompleto. Rode o instalador de novo para baixar outra vez." \
+          "Se o erro continuar, instale o programa unzip e tente de novo."
+    fi
+    # O zip pode trazer tudo dentro de uma pasta: usa a que tem bin/cmake.
+    raiz="$TC_DIR/novo"
+    if [ ! -x "$raiz/bin/cmake" ]; then
+      raiz="$(find "$TC_DIR/novo" -maxdepth 3 -path '*/bin/cmake' -type f | head -n1)"
+      [ -n "$raiz" ] || { rm -rf "$TC_DIR/novo"; [ "$baixado" = 1 ] && rm -f "$zip"
+                          die "O arquivo $TC_ASSET não tem as ferramentas esperadas." \
+                              "Rode o instalador de novo para baixá-lo outra vez."; }
+      raiz="$(dirname "$(dirname "$raiz")")"
+    fi
+    mv "$raiz" "$TC_PACK"; rm -rf "$TC_DIR/novo"
+    [ "$baixado" = 1 ] && rm -f "$zip"
+    pack_ok || die "As ferramentas de compilação foram extraídas, mas não funcionam neste computador:" \
+                   "    $TC_PACK" "Apague a pasta .ferramentas e rode o instalador de novo."
+    ok "ferramentas de compilação instaladas em .ferramentas/ (cmake, clang, Python)"
+  fi
+  # Ativa as ferramentas só para esta instalação (PATH, CC, CXX, SDL3...). Nada muda no
+  # sistema nem nos arquivos de configuração do terminal.
+  # shellcheck disable=SC1091
+  . "$TC_PACK/env.sh"
+  PY="$TC_PACK/python/bin/python3"
+  ok "Python $("$PY" -c 'import platform; print(platform.python_version())') (pacote portátil)"
+fi
 
 # --- Disco -----------------------------------------------------------------
 step "[2/7] Preparando o disco (até 1 minuto)"
@@ -407,8 +583,17 @@ ok "código C gerado em ISSDeluxeRecomp/generated/"
 if [ "$BUILD" = 1 ]; then
   step "[5/7] Compilando o jogo (15 a 40 minutos, a etapa mais longa)"
   echo "  Aparecem muitas mensagens técnicas e avisos (\"warning\"). Isso é normal."
+  EXTRA=()
+  if [ "$MODO" = portatil ] && [ "$OS" = Linux ]; then
+    # O clang do pacote compila contra o sysroot dele, mas o CMake também procura
+    # bibliotecas opcionais em /usr: o OpenSSL ou o FreeType do sistema entrariam no build
+    # com cabeçalhos que o sysroot não tem ("openssl/evp.h file not found"). Sem eles o
+    # jogo usa o SHA-256 próprio e o launcher fica sem emoji colorido.
+    EXTRA=(--cmake-extra=-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
+           --cmake-extra=-DCMAKE_DISABLE_FIND_PACKAGE_Freetype=ON)
+  fi
   "$PY" "$CLI" rebuild --config game.toml --project-root . --build-dir build-release \
-    --target psx-runtime --exe-basename ISSDeluxe_Recompiled --no-pgo
+    --target psx-runtime --exe-basename ISSDeluxe_Recompiled --no-pgo ${EXTRA[@]+"${EXTRA[@]}"}
   [ -x "$EXE" ] || die "A compilação terminou, mas o executável não apareceu em:" "    $EXE"
   ok "executável criado"
 else
