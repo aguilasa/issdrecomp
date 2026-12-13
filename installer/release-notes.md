@@ -16,7 +16,7 @@ ni instalar nada: las herramientas de compilación se descargan solas.
 > version, SLES-00511). / El juego no está incluido: necesitas tu propia copia (versión
 > europea, SLES-00511).
 
-## O que mudou na v0.2.0
+## O que mudou na v0.1.3
 
 Instalação bem mais simples: **basta ter o jogo, escolher o arquivo ou a pasta e clicar em
 Instalar.**
@@ -34,7 +34,7 @@ Instalar.**
 - **Linux:** não pede mais senha nem instala pacotes no sistema. Funciona também em
   Ubuntu 22.04, Mint, Steam Deck e outros sistemas sem Python 3.11 ou SDL3. As ferramentas
   ficam em `iss-deluxe/.ferramentas` e um download interrompido continua de onde parou.
-- **Mac:** não precisa mais do Homebrew. Abra o `Install.command` com clique duplo; se
+- **Mac** (ainda não testado num Mac real; conte para nós se funcionou): não precisa mais do Homebrew. Abra o `Install.command` com clique duplo; se
   faltar o compilador da Apple, a janela de instalação dela abre e o jogo continua sozinho
   depois.
 - Correções: saída do Python em UTF-8 no Windows (acentos não quebram mais a instalação),
@@ -44,20 +44,20 @@ Instalar.**
 **Já instalou uma versão anterior?** Extraia o pacote novo por cima da mesma pasta e abra o
 instalador de novo: ele reaproveita o que já foi feito.
 
-## What's new in v0.2.0
+## What's new in v0.1.3
 
 Much simpler installation: **you only need the game; choose the file or folder and click
 Install.** Build tools (cmake, clang, Python) are downloaded automatically; nothing has to
 be installed first (no Python, Git, winget, Homebrew or Linux packages, and no password on
 Linux). On Windows the installer detects problem folders (long path, OneDrive, `[ ]`,
 opened from inside the `.zip`, Controlled folder access) and offers to move to
-`C:\Jogos\iss-deluxe`. macOS gets a double-clickable `Install.command`.
+`C:\Jogos\iss-deluxe`. macOS gets a double-clickable `Install.command` (not yet tested on a real Mac).
 
-## Novedades de la v0.2.0
+## Novedades de la v0.1.3
 
 Instalación mucho más simple: **solo necesitas el juego; elige el archivo o la carpeta y
 haz clic en Instalar.** Las herramientas de compilación (cmake, clang, Python) se descargan
 solas; no hay que instalar nada antes (ni Python, Git, winget, Homebrew ni paquetes de
 Linux, y sin contraseña en Linux). En Windows el instalador detecta carpetas problemáticas
 y ofrece moverlo a `C:\Jogos\iss-deluxe`. En macOS hay un `Install.command` para abrir con
-doble clic.
+doble clic (todavía sin probar en un Mac real).

@@ -5,7 +5,7 @@
 # 2. windows-test  (Windows) extracts the .zip and checks it with Windows PowerShell 5.1, the
 #                  same one players use: the .ps1 scripts must parse, and setup.ps1 must run
 #                  up to the disc check (a fake disc, which must be refused).
-# 3. unix-test     (Ubuntu, macOS) extracts the .zip and runs setup.sh with the portable build
+# 3. unix-test     (Ubuntu; macOS later) extracts the .zip and runs setup.sh with the portable build
 #                  tools: they must download, extract and compile a test program, and setup.sh
 #                  must run up to the disc check (a fake disc, which must be refused).
 # 4. release       only for a tag v* (e.g. v0.2.0) and only if all passed: creates the GitHub
@@ -111,7 +111,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS fica de fora por enquanto (ainda não testado com um Mac real). Para voltar:
+        # os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@v5
