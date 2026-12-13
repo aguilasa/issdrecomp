@@ -424,6 +424,23 @@ prefira `C:\Jogos` no Windows e a sua pasta pessoal no Linux e no Mac (passo 2).
 </details>
 
 <details>
+<summary><b>"O caminho desta pasta tem colchetes [ ]"</b></summary>
+
+A compilação não funciona numa pasta cujo caminho tem `[` ou `]`, por exemplo
+`D:\Jogos [GitHub]\iss-deluxe`. Mova a pasta `iss-deluxe` para `C:\Jogos` (passo 2), ou
+renomeie a pasta de fora tirando os colchetes, e abra o instalador de novo.
+</details>
+
+<details>
+<summary><b>Parou em "[4/7] Traduzindo o jogo" com <code>std::bad_alloc</code> ou <code>exit -9</code></b></summary>
+
+Faltou memória (RAM). Até a versão 0.1.1 essa etapa usava até 12 GB; a partir da 0.1.2 usa
+menos de 3 GB. Atualize o pacote (veja **Como atualizar** em
+[Saves, atualizar e desinstalar](#-saves-atualizar-e-desinstalar)) e abra o instalador de
+novo. Se ainda faltar memória, feche o navegador e outros programas pesados antes de instalar.
+</details>
+
+<details>
 <summary><b>"Esta pasta está incompleta: falta o framework"</b></summary>
 
 Você baixou o projeto pelo botão **Code → Download ZIP** do GitHub. Esse ZIP vem

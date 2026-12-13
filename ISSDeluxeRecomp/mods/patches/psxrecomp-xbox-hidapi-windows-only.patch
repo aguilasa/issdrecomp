@@ -1,0 +1,20 @@
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+index 292a5b5..a8d1254 100644
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -21232,8 +21232,14 @@ session_reboot:
+      * normally RAWINPUT/XInput there). With RAWINPUT disabled above, a PHYSICAL
+      * Xbox One/Series controller would be claimed by nobody -> not a GameController
+      * -> zero input (PS5 DualSense works regardless: its HIDAPI driver is on by
+-     * default). Enable the HIDAPI Xbox driver so HIDAPI handles Xbox pads too. */
++     * default). Enable the HIDAPI Xbox driver so HIDAPI handles Xbox pads too.
++     * Windows only: elsewhere the native driver already handles Xbox pads, and
++     * forcing HIDAPI there gives the pad another identity than the launcher path
++     * (which inits SDL before these hints) and leaves some Bluetooth pads in
++     * XInput mode (8BitDo SN30 Pro on Linux) with no input in --game-mode. */
++#ifdef _WIN32
+     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_XBOX, "1");
++#endif
+     if (!SDL_WasInit(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) {
+     /* Per-monitor DPI awareness, BEFORE any SDL_Init.
+      *

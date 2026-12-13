@@ -1,0 +1,130 @@
+diff --git a/recompiler/include/code_generator.h b/recompiler/include/code_generator.h
+index 36fa864..526de0d 100644
+--- a/recompiler/include/code_generator.h
++++ b/recompiler/include/code_generator.h
+@@ -318,6 +318,12 @@ public:
+     // split full.c shards + shared decls header. Not populated until
+     // generate_file() has run.
+     const std::vector<GeneratedFunction>& last_gen_funcs() const { return last_gen_funcs_; }
++    // low-memory: hand the stash to the caller instead of copying it.
++    std::vector<GeneratedFunction> take_last_gen_funcs() { return std::move(last_gen_funcs_); }
++    // low-memory: when set, generate_file() returns only the header and forward
++    // declarations; the function definitions stay in last_gen_funcs() (the
++    // split-shard writer reads them from there). Saves one full copy of the C.
++    void set_omit_file_definitions(bool v) { omit_file_definitions_ = v; }
+ 
+     // Build the shared-declarations header shared by every full.c shard:
+     // the runtime extern prologue, the unaligned-access helpers (as static
+@@ -413,6 +419,7 @@ private:
+     // The functions emitted by the most recent generate_file() call, stashed
+     // for main_psx's split-shard writer. See last_gen_funcs().
+     std::vector<GeneratedFunction> last_gen_funcs_;
++    bool omit_file_definitions_ = false;
+ 
+     // Emit the runtime-hook extern prologue (debug_server_log_call_entry ...
+     // g_debug_last_store_pc). Shared verbatim between the monolith path
+diff --git a/recompiler/src/code_generator.cpp b/recompiler/src/code_generator.cpp
+index d788726..ff1196d 100644
+--- a/recompiler/src/code_generator.cpp
++++ b/recompiler/src/code_generator.cpp
+@@ -3650,6 +3650,7 @@ std::vector<GeneratedFunction> CodeGenerator::generate_all_functions(
+             auto group_funcs = generate_alias_group(group, cfg, fallthrough_name);
+             for (auto& gf : group_funcs) {
+                 total_lines += gf.line_count;
++                std::string().swap(gf.body);  // low-memory: full_code already holds it
+                 results.push_back(std::move(gf));
+             }
+             continue;
+@@ -3724,7 +3725,10 @@ std::vector<GeneratedFunction> CodeGenerator::generate_all_functions(
+         }
+ 
+         total_lines += gen_func.line_count;
+-        results.push_back(gen_func);
++        // low-memory: body is only read above (TODO scan); full_code already
++        // contains it. Dropping it and moving halves the emitter's peak RAM.
++        std::string().swap(gen_func.body);
++        results.push_back(std::move(gen_func));
+     }
+ 
+     fmt::print("✓ Generated {} functions\n", results.size());
+@@ -4139,13 +4143,15 @@ std::string CodeGenerator::generate_file(
+     }
+ 
+     // Function definitions
+-    for (const auto& gen_func : gen_funcs) {
+-        ss << gen_func.full_code << "\n";
++    if (!omit_file_definitions_) {
++        for (const auto& gen_func : gen_funcs) {
++            ss << gen_func.full_code << "\n";
++        }
+     }
+ 
+     // Stash for the split-shard writer (main_psx); copy is intentional so the
+     // caller can consume it after generate_file() returns the monolith text.
+-    last_gen_funcs_ = gen_funcs;
++    last_gen_funcs_ = std::move(gen_funcs);  // low-memory: no 2nd copy
+ 
+     // Preserve the exact post-split CFG inventory used by the emitted C. The
+     // dispatch generator consumes this so synthesized fallthrough functions
+@@ -4154,7 +4160,7 @@ std::string CodeGenerator::generate_file(
+     last_functions_ = std::move(functions_mut);
+     last_cfgs_ = std::move(cfgs_mut);
+ 
+-    return ss.str();
++    return std::move(ss).str();  // low-memory: C++20 moves the buffer out
+ }
+ 
+ std::string CodeGenerator::generate_ranges_manifest(
+diff --git a/recompiler/src/main_psx.cpp b/recompiler/src/main_psx.cpp
+index 51519c7..f92e715 100644
+--- a/recompiler/src/main_psx.cpp
++++ b/recompiler/src/main_psx.cpp
+@@ -1658,19 +1658,31 @@ static int psxrecomp_game_main(int argc, char** argv) {
+     std::filesystem::path output_filename = out_dir / (exe_stem + "_full.c");
+     fmt::print("Generating complete C file: {}\n", output_filename.string());
+ 
++    // low-memory: outside overlay mode the monolith text is never written, so
++    // generate_file() skips the definitions (they are read from
++    // last_gen_funcs() by the shard writer) and the dispatch scan below walks
++    // each definition separately. A match never spans two definitions (it has
++    // no newline and every definition ends in one), so the set is the same.
++    codegen.set_omit_file_definitions(!overlay_mode);
+     std::string full_c_code = codegen.generate_file(analysis_result.functions, all_cfgs);
+     std::set<uint32_t> dispatch_addrs;
+     {
+         const std::string marker = "void func_";
+-        size_t pos = 0;
+-        while ((pos = full_c_code.find(marker, pos)) != std::string::npos) {
+-            size_t hex_pos = pos + marker.size();
+-            if (hex_pos + 8 <= full_c_code.size() &&
+-                full_c_code.compare(hex_pos + 8, 14, "(CPUState* cpu") == 0) {
+-                std::string hex = full_c_code.substr(hex_pos, 8);
+-                dispatch_addrs.insert((uint32_t)std::strtoul(hex.c_str(), nullptr, 16));
++        auto scan = [&](const std::string& text) {
++            size_t pos = 0;
++            while ((pos = text.find(marker, pos)) != std::string::npos) {
++                size_t hex_pos = pos + marker.size();
++                if (hex_pos + 8 <= text.size() &&
++                    text.compare(hex_pos + 8, 14, "(CPUState* cpu") == 0) {
++                    std::string hex = text.substr(hex_pos, 8);
++                    dispatch_addrs.insert((uint32_t)std::strtoul(hex.c_str(), nullptr, 16));
++                }
++                pos = hex_pos + 8;
+             }
+-            pos = hex_pos + 8;
++        };
++        scan(full_c_code);
++        if (!overlay_mode) {
++            for (const auto& gf : codegen.last_gen_funcs()) scan(gf.full_code);
+         }
+     }
+     // Data/untranslatable entries are emitted as fail-closed
+@@ -1704,7 +1716,7 @@ static int psxrecomp_game_main(int argc, char** argv) {
+     // a KSEG1 variant charges a fetch per instruction (§5.6). The bodies join
+     // the home shards, and their rows join the home dispatch table. Overlay
+     // compiles have none yet (§5.7).
+-    std::vector<PSXRecomp::GeneratedFunction> all_gen_funcs = codegen.last_gen_funcs();
++    std::vector<PSXRecomp::GeneratedFunction> all_gen_funcs = codegen.take_last_gen_funcs();
+     std::vector<std::string> variant_alias_decls;
+     std::string all_ranges_manifest = codegen.last_ranges_manifest().empty()
+         ? codegen.generate_ranges_manifest(analysis_result.functions, all_cfgs)

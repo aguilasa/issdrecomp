@@ -56,6 +56,15 @@ on_error() {
 }
 trap on_error ERR
 
+# Colchetes no caminho quebram a compilação: o CMake lê [ ] como padrão de busca e não
+# acha os arquivos gerados. Melhor avisar já do que falhar depois de meia hora.
+case "$ROOT" in
+  *'['*|*']'*)
+    die "O caminho desta pasta tem colchetes [ ], e a compilação não funciona com eles:" \
+        "    $ROOT" \
+        "Mova ou renomeie a pasta para um caminho sem [ ] (ex.: ~/Jogos/iss-deluxe) e rode de novo." ;;
+esac
+
 # --- Programas necessários -------------------------------------------------
 step "[1/7] Conferindo os programas necessários (alguns segundos)"
 

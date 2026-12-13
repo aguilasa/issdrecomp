@@ -81,6 +81,14 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "Falhou ($LASTEXITCODE): $Exe $($ArgList -join ' ')" }
 }
 
+# Colchetes no caminho quebram a compilação: o CMake lê [ ] como padrão de busca e não
+# acha os arquivos gerados. Melhor avisar já do que falhar depois de meia hora.
+if ($Root -match '[\[\]]') {
+    Stop-Setup @('O caminho desta pasta tem colchetes [ ], e a compilação não funciona com eles:',
+                 "    $Root",
+                 'Mova ou renomeie a pasta para um caminho sem [ ] (ex.: C:\Jogos\iss-deluxe) e rode de novo.')
+}
+
 try {
 # --- 1. Programas e espaço ----------------------------------------------------
 Write-Step '[1/7] Conferindo os programas necessários (alguns segundos)'
@@ -88,7 +96,7 @@ $WingetIds = @{ 'Git' = 'Git.Git'; 'Python 3.11 ou mais novo' = 'Python.Python.3
 function Test-Tools {
     $script:faltam = @()
     # O Git só é preciso na cópia feita com 'git clone'. O pacote .zip já vem completo.
-    if (Test-Path (Join-Path $Root '.git')) {
+    if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
         if (Get-Command git -ErrorAction SilentlyContinue) { Write-Ok 'Git' } else { $script:faltam += 'Git' }
     }
     $script:Py = $null; $script:PyArgs = @()
@@ -138,7 +146,7 @@ if ($faltam.Count -gt 0) {
 # Espaço livre: imagem (270 MB) + C gerado (~2 GB) + build (~650 MB) + ModKit (~100 MB).
 $drive = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))
 $freeGb = [math]::Floor($drive.AvailableFreeSpace / 1GB)
-if (-not (Test-Path (Join-Path $Game 'generated')) -and $drive.AvailableFreeSpace -lt 4GB) {
+if (-not (Test-Path -LiteralPath (Join-Path $Game 'generated')) -and $drive.AvailableFreeSpace -lt 4GB) {
     Stop-Setup @("Pouco espaço livre: $freeGb GB no disco $($drive.Name). A instalação precisa de uns 4 GB.",
                  'Libere espaço (esvazie a Lixeira, apague downloads antigos) e rode de novo.')
 }
@@ -284,13 +292,13 @@ Write-Ok "disco: $Disc"
 # --- 3. Submódulos, patches e conferência do disco ----------------------------
 Write-Step '[3/7] Baixando o framework e conferindo o disco (1 a 5 minutos, precisa de internet)'
 $Cli = Join-Path $Game 'psxrecomp\psxrecomp_cli.py'
-if (Test-Path (Join-Path $Root '.git')) {
+if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
     git -C $Root config core.longpaths true
     # Desfaz os patches antes de atualizar: com eles aplicados, o git recusa trocar o
     # commit do submódulo depois de um 'git pull'. Eles são reaplicados logo abaixo.
-    foreach ($p in Get-ChildItem (Join-Path $Game 'mods\patches') -Filter '*.patch' -ErrorAction SilentlyContinue) {
+    foreach ($p in Get-ChildItem -LiteralPath (Join-Path $Game 'mods\patches') -Filter '*.patch' -ErrorAction SilentlyContinue) {
         $sub = @('psxrecomp', 'recomp-ui') | Where-Object { $p.Name.StartsWith("$_-") } | Select-Object -First 1
-        if (-not $sub -or -not (Test-Path (Join-Path $Game "$sub\.git"))) { continue }
+        if (-not $sub -or -not (Test-Path -LiteralPath (Join-Path $Game "$sub\.git"))) { continue }
         if ((Test-Native git @('-C', (Join-Path $Game $sub), 'apply', '--reverse', '--check', $p.FullName)) -eq 0) {
             Invoke-Checked git @('-C', (Join-Path $Game $sub), 'apply', '--reverse', $p.FullName)
         }
@@ -302,7 +310,7 @@ if (Test-Path (Join-Path $Root '.git')) {
         Stop-Setup @('Não foi possível baixar os submódulos (psxrecomp e recomp-ui).',
                      'Confira a internet e rode o setup de novo.')
     }
-} elseif (-not (Test-Path $Cli)) {
+} elseif (-not (Test-Path -LiteralPath $Cli)) {
     Stop-Setup @('Esta pasta está incompleta: falta o framework (psxrecomp e recomp-ui).',
                  "O botão 'Code > Download ZIP' do GitHub não traz o framework. Baixe o pacote",
                  'completo (iss-deluxe-recomp.zip) em:',
@@ -314,15 +322,15 @@ if (Test-Path (Join-Path $Root '.git')) {
     Get-ChildItem -LiteralPath $Root -Recurse -File -Include *.bat, *.ps1, *.cmd -ErrorAction SilentlyContinue |
         Unblock-File -ErrorAction SilentlyContinue
 }
-if (-not (Test-Path $Cli)) { Stop-Setup @("Framework ausente: $Cli", "Rode: git submodule update --init --recursive") }
+if (-not (Test-Path -LiteralPath $Cli)) { Stop-Setup @("Framework ausente: $Cli", "Rode: git submodule update --init --recursive") }
 Write-Ok 'psxrecomp e recomp-ui prontos'
 
 # mods\patches\<submódulo>-*.patch é aplicado dentro de ISSDeluxeRecomp\<submódulo>
-foreach ($p in Get-ChildItem (Join-Path $Game 'mods\patches') -Filter '*.patch' -ErrorAction SilentlyContinue) {
+foreach ($p in Get-ChildItem -LiteralPath (Join-Path $Game 'mods\patches') -Filter '*.patch' -ErrorAction SilentlyContinue) {
     $sub = @('psxrecomp', 'recomp-ui') | Where-Object { $p.Name.StartsWith("$_-") } | Select-Object -First 1
     if (-not $sub) { continue }
     $fw = Join-Path $Game $sub
-    if (-not (Test-Path (Join-Path $fw '.git'))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $fw '.git'))) {
         # Pacote .zip (sem Git): os patches vêm aplicados e listados em .patches-applied.
         $lista = Join-Path $fw '.patches-applied'
         if ((Test-Path -LiteralPath $lista) -and ((Get-Content -LiteralPath $lista) -contains $p.Name)) {
@@ -345,7 +353,7 @@ foreach ($p in Get-ChildItem (Join-Path $Game 'mods\patches') -Filter '*.patch' 
 # --- 4 e 5. Conferir, gerar e compilar ---------------------------------------
 # Caminhos com acento (ex.: "Área de Trabalho") precisam do chcp 65001 do início e
 # do patch mods\patches\psxrecomp-utf8-paths.patch, aplicado acima.
-Push-Location $Game
+Push-Location -LiteralPath $Game
 try {
     # Confere o disco antes das etapas demoradas (leva menos de 1 segundo).
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
@@ -384,7 +392,7 @@ if (-not $SemModKit) {
     New-Item -ItemType Directory -Force $data | Out-Null
     $cfg = [ordered]@{ cue = $Disc; game_dir = (Join-Path $Game 'build-release') }
     [IO.File]::WriteAllText((Join-Path $data 'config.json'), ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
-    Push-Location (Join-Path $Root 'modkit')
+    Push-Location -LiteralPath (Join-Path $Root 'modkit')
     try { Invoke-Checked $Py ($PyArgs + @('-m', 'issmodkit', 'extrair')) } finally { Pop-Location }
     Write-Ok 'arquivos extraídos em modkit_data\'
 } else { Write-Step '[6/7] ModKit pulado (-SemModKit)' }
