@@ -24,7 +24,7 @@ Confira se você tem tudo:
 - ✅ **6 GB livres** no computador (8 GB no Linux, na primeira vez)
 - ✅ **Internet** durante a instalação. **Não** é preciso instalar Python, Git nem nenhum outro
   programa: o instalador baixa sozinho as ferramentas de que precisa.
-- ✅ **De 20 a 45 minutos** (23 min num PC de 8 núcleos). Quase todo o tempo é só esperar.
+- ✅ **De 20 a 45 minutos** (14 min num PC de 16 threads com Linux). Quase todo o tempo é só esperar.
 
 Agora escolha o seu sistema e siga os passos **na ordem**:
 

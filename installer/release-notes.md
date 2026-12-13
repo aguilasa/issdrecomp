@@ -16,48 +16,54 @@ ni instalar nada: las herramientas de compilación se descargan solas.
 > version, SLES-00511). / El juego no está incluido: necesitas tu propia copia (versión
 > europea, SLES-00511).
 
-## O que mudou na v0.1.3
+## O que mudou na v0.1.4
 
-Instalação bem mais simples: **basta ter o jogo, escolher o arquivo ou a pasta e clicar em
-Instalar.**
-
-- **Nada para instalar antes.** cmake, compilador (clang) e Python vêm num pacote de
-  ferramentas que o instalador baixa na primeira vez (uns 200 MB no Windows, 830 MB no
-  Linux, 100 MB no Mac). Fim dos erros de Python ausente ou antigo, Python da Microsoft
-  Store, PATH e winget.
-- **Windows:** a janela tem os botões **Escolher arquivo...** e **Escolher pasta...**. Se
-  a pasta atrapalhar a instalação (caminho longo, OneDrive, colchetes `[ ]`, instalador
-  aberto de dentro do `.zip`, sem permissão de gravação ou protegida pelo *Acesso controlado
-  a pastas*), o instalador oferece copiar tudo para `C:\Jogos\iss-deluxe` e continuar de
-  lá. Erros inesperados aparecem numa mensagem, em vez de "nada acontecer" ao abrir o
-  `Install.bat`.
-- **Linux:** não pede mais senha nem instala pacotes no sistema. Funciona também em
-  Ubuntu 22.04, Mint, Steam Deck e outros sistemas sem Python 3.11 ou SDL3. As ferramentas
-  ficam em `iss-deluxe/.ferramentas` e um download interrompido continua de onde parou.
-- **Mac** (ainda não testado num Mac real; conte para nós se funcionou): não precisa mais do Homebrew. Abra o `Install.command` com clique duplo; se
-  faltar o compilador da Apple, a janela de instalação dela abre e o jogo continua sozinho
-  depois.
-- Correções: saída do Python em UTF-8 no Windows (acentos não quebram mais a instalação),
-  variáveis de outro Python instalado não interferem, `ModKit.bat` usa o Python das
-  ferramentas, e o espaço livre é conferido no disco certo.
+- **Compilação cerca de 2 vezes mais rápida.** A etapa [5/7] desligou um passo de otimização
+  do compilador que, sozinho, tomava 3/4 do tempo nas funções enormes do código traduzido.
+  Num PC de 16 threads ela caiu de 21 para 11 minutos. O jogo ficou cerca de 1,5% mais
+  lento num teste sem tela, o que não aparece na prática: sobra bastante tempo em cada
+  quadro.
+- **Linux: partes do jogo carregadas do disco voltam a rodar como código nativo.** Numa pasta
+  com espaço no nome (como `ISSD Recomp`), a instalação deixava de montar a ferramenta que
+  compila essas partes, e elas rodavam o tempo todo num interpretador mais lento. Agora
+  funciona com qualquer nome de pasta.
+- **Linux: o compilador reserva (tcc) voltou a funcionar.** Ele só é usado quando o sistema
+  não tem nenhum compilador. O que ele gerava era recusado pelo glibc 2.41 e mais novos.
+- **Linux: a compilação não falha mais ao trocar de ferramentas.** Quem tinha instalado com
+  as ferramentas do sistema e depois instalou com o pacote portátil via `SDL3/SDL.h file not
+  found`.
 
 **Já instalou uma versão anterior?** Extraia o pacote novo por cima da mesma pasta e abra o
-instalador de novo: ele reaproveita o que já foi feito.
+instalador de novo. Desta vez o jogo é compilado inteiro de novo, uma única vez, porque as
+opções de compilação mudaram.
 
-## What's new in v0.1.3
+## What's new in v0.1.4
 
-Much simpler installation: **you only need the game; choose the file or folder and click
-Install.** Build tools (cmake, clang, Python) are downloaded automatically; nothing has to
-be installed first (no Python, Git, winget, Homebrew or Linux packages, and no password on
-Linux). On Windows the installer detects problem folders (long path, OneDrive, `[ ]`,
-opened from inside the `.zip`, Controlled folder access) and offers to move to
-`C:\Jogos\iss-deluxe`. macOS gets a double-clickable `Install.command` (not yet tested on a real Mac).
+- **Compiling is about twice as fast.** Step [5/7] turns off one compiler optimisation that
+  alone took 3/4 of the time on the huge functions of the translated code: 21 → 11 minutes
+  on a 16-thread PC. The game is about 1.5% slower in a headless test, which is not
+  noticeable since each frame has plenty of time to spare.
+- **Linux: game code loaded from the disc runs natively again.** In a folder with a space
+  in its name, the installer failed to set up the tool that compiles that code, so it always
+  ran in a slower interpreter. Any folder name works now.
+- **Linux:** the fallback compiler (tcc) works again with glibc 2.41+, and switching between
+  system and portable build tools no longer breaks the build (`SDL3/SDL.h file not found`).
 
-## Novedades de la v0.1.3
+Updating from an older version recompiles the whole game once, because the build options
+changed.
 
-Instalación mucho más simple: **solo necesitas el juego; elige el archivo o la carpeta y
-haz clic en Instalar.** Las herramientas de compilación (cmake, clang, Python) se descargan
-solas; no hay que instalar nada antes (ni Python, Git, winget, Homebrew ni paquetes de
-Linux, y sin contraseña en Linux). En Windows el instalador detecta carpetas problemáticas
-y ofrece moverlo a `C:\Jogos\iss-deluxe`. En macOS hay un `Install.command` para abrir con
-doble clic (todavía sin probar en un Mac real).
+## Novedades de la v0.1.4
+
+- **Compilación unas 2 veces más rápida.** El paso [5/7] desactiva una optimización del
+  compilador que por sí sola tomaba 3/4 del tiempo en las funciones enormes del código
+  traducido: de 21 a 11 minutos en un PC de 16 hilos. El juego es un 1,5% más lento en una
+  prueba sin pantalla, algo que no se nota.
+- **Linux: el código del juego cargado desde el disco vuelve a ejecutarse de forma nativa.**
+  En una carpeta con un espacio en el nombre, el instalador no preparaba la herramienta que
+  compila ese código y se ejecutaba siempre en un intérprete más lento. Ahora funciona con
+  cualquier nombre de carpeta.
+- **Linux:** el compilador de reserva (tcc) vuelve a funcionar con glibc 2.41+, y cambiar
+  entre las herramientas del sistema y las portátiles ya no rompe la compilación.
+
+Al actualizar desde una versión anterior, el juego se compila entero una vez, porque
+cambiaron las opciones de compilación.

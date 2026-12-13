@@ -553,3 +553,32 @@ das Copas mais o original. O resultado vai no `.psxmod`: página `trave` + quadr
 - Correção: o jogo remonta os elencos dos combinados ao abrir a tela de escolha,
   apagando os nomes e atributos dos times criados. O plugin agora confere as
   vagas 36–41 a cada quadro e as reescreve quando o jogo as troca.
+
+## 16. Instalação mais rápida e overlays nativos no Linux (13/12/2026)
+
+- **Compilação:** o JumpThreadingPass do LLVM tomava ~76% do tempo de compilação dos 380
+  shards do C gerado. `-mllvm -jump-threading-phi-threshold=0` (só 0 resolve; 4 a 32 não mudam
+  nada) baixou a etapa [5/7] de 21 para 11 min (16 threads; CPU total de 19.165 s para
+  9.747 s). Custo: ~1,4% a mais de `guest_work_ms` no benchmark headless
+  (`PSX_BENCH_WINDOW=120:3120`, 3 rodadas A/B intercaladas), dentro do orçamento de quadro.
+  Fica no `CMakeLists.txt` do jogo, só para clang; desliga com `-DISS_FAST_GEN_COMPILE=OFF`.
+  `-O1` não foi medido.
+- **Overlays no Linux:** o toolchain de overlays (`build-release/overlay_toolchain`) não era
+  montado em pasta com espaço no nome, e todos os overlays rodavam interpretados (native=0).
+  Três causas, corrigidas em `mods/patches/psxrecomp-overlay-toolchain-linux.patch`
+  (`tools/release_stage.py`):
+  - `make install-headers prefix=<caminho com espaço>` do musl: o prefix vai relativo.
+  - O `CC` com espaço (clang do pacote portátil) entrava sem aspas no `config.mak` do tcc:
+    passa por um script `cc` numa pasta temporária sem espaço.
+  - O tcc 0.9.27 não grava `PT_GNU_STACK`, e o glibc 2.41+ recusa o `dlopen` ("cannot enable
+    executable stack"): o `tccelf.c` é ajustado na montagem (anotado no `COPYING` do tcc).
+  Resultado: com gcc, native=+5806 e interp=+0; com tcc forçado (`PSX_OVERLAY_BACKEND=tcc`),
+  native=+36354 e interp=+1 a partir da 2ª execução.
+- **Troca de ferramentas:** o `build-release` configurado com as ferramentas do sistema e
+  depois com o pacote portátil mantinha `SDL3_DIR=/usr/lib/cmake/SDL3` e o teste de cabeçalho
+  em cache, e o clang do pacote (que só vê o próprio sysroot) falhava. O `rebuild` agora grava
+  `.psxrecomp-configure-stamp` e, se as ferramentas mudarem, apaga só `CMakeCache.txt` e
+  `CMakeFiles/` (a pasta tem as configurações e o cache do jogador).
+  Patch: `mods/patches/psxrecomp-toolchain-switch.patch` (`psxrecomp_cli.py`).
+- **Não testado:** a flag de compilação no Windows (mesmo LLVM do clang portátil).
+

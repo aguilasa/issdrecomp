@@ -1,0 +1,128 @@
+diff --git a/tools/release_stage.py b/tools/release_stage.py
+index 5c23fd80..497ceafe 100644
+--- a/tools/release_stage.py
++++ b/tools/release_stage.py
+@@ -720,6 +720,49 @@ def adapt_musl_headers_for_tcc(libc_inc):
+         f.write(text)
+ 
+ 
++TCC_GNU_STACK_NOTE = (
++    '\n\nModification made by psxrecomp when building this tcc from the '
++    'pinned source:\n'
++    'tccelf.c emits a PT_GNU_STACK program header (flags RW, no execute) in '
++    'shared objects and dynamic executables. Upstream 0.9.27 emits none, and '
++    'glibc 2.41 and later refuse to dlopen such an object ("cannot enable '
++    'executable stack as shared object requires").\n')
++
++
++def patch_tcc_gnu_stack(tcc_src):
++    """Make tcc 0.9.27 mark its output's stack non-executable.
++
++    Without a PT_GNU_STACK header the dynamic loader assumes the object needs
++    an executable stack. glibc >= 2.41 refuses that in dlopen, so every
++    tcc-built overlay shard failed the runtime's ABI preflight and was
++    discarded: the tcc tier compiled shards that never loaded and the overlays
++    stayed interpreted. Reserve one more program header for dynamic outputs
++    (DLL 3 -> 4, dynamic executable 5 -> 6) and fill it beside PT_DYNAMIC."""
++    path = os.path.join(tcc_src, 'tccelf.c')
++    with open(path, encoding='utf-8') as f:
++        text = f.read()
++    edits = (
++        ('    else if (file_type == TCC_OUTPUT_DLL)\n        phnum = 3;\n',
++         '    else if (file_type == TCC_OUTPUT_DLL)\n        phnum = 4; /* + PT_GNU_STACK */\n'),
++        ('    else\n        phnum = 5;\n',
++         '    else\n        phnum = 6; /* + PT_GNU_STACK */\n'),
++        ('        ph->p_align = dynamic->sh_addralign;\n    }\n}\n',
++         '        ph->p_align = dynamic->sh_addralign;\n'
++         '\n        /* psxrecomp: non-executable stack (glibc >= 2.41 dlopen) */\n'
++         '        ph = &phdr[phnum - 2];\n'
++         '        ph->p_type = PT_GNU_STACK;\n'
++         '        ph->p_flags = PF_R | PF_W;\n'
++         '        ph->p_align = 16;\n    }\n}\n'),
++    )
++    for old, new in edits:
++        if text.count(old) != 1:
++            _die('tcc source does not match the PT_GNU_STACK patch (%r); '
++                 'update patch_tcc_gnu_stack with the tcc pin' % old[:40])
++        text = text.replace(old, new)
++    with open(path, 'w', encoding='utf-8') as f:
++        f.write(text)
++
++
+ def stage_linux_tcc(toolchain, dl_cache, pins, log=print):
+     """Build the pinned TinyCC source and stage it with musl's libc headers as
+     overlay_toolchain/tcc/: tcc, libtcc1.a, include/ (tcc's), libc-include/
+@@ -736,17 +779,39 @@ def stage_linux_tcc(toolchain, dl_cache, pins, log=print):
+     top = 'tcc-' + pins['tcc_version']
+     _extract_tar_top_level(src, work, top)
+     tcc_src = os.path.join(work, top)
++    patch_tcc_gnu_stack(tcc_src)
+     inst = os.path.join(work, 'inst')
+     cc = os.environ.get('CC', 'cc')
+-    _run_build(['./configure', '--prefix=' + inst, '--cc=' + cc,
+-                '--extra-cflags=-O2'], tcc_src, 'tcc configure')
+-    # BCHECK_O= : leave out lib/bcheck.o, tcc's legacy bounds-checking runtime
+-    # (-b). Shards never use it, and it does not build against current glibc
+-    # (it uses __malloc_hook, removed in glibc 2.34: Ubuntu 24.04 fails at
+-    # lib/bcheck.c:738). libtcc1.a keeps every other object. Unconditional,
+-    # so every build host produces the same bundle.
+-    _run_build(['make', '-j%d' % (os.cpu_count() or 2), 'BCHECK_O='], tcc_src, 'tcc build')
+-    _run_build(['make', 'install', 'BCHECK_O='], tcc_src, 'tcc install')
++    # tcc's configure writes CC unquoted into config.mak, so a compiler under a
++    # path with spaces (the portable pack inside ".../ISSD Recomp/...") is
++    # word-split by make's shell ("/home/.../ISSD: No such file"). Call it
++    # through a one-line wrapper in a temporary directory without spaces.
++    cc_wrap_dir = None
++    if ' ' in cc and os.path.isfile(cc):
++        import tempfile
++        cc_wrap_dir = tempfile.mkdtemp(prefix='psxrecomp-cc-')
++        if ' ' in cc_wrap_dir:
++            shutil.rmtree(cc_wrap_dir)
++            cc_wrap_dir = tempfile.mkdtemp(prefix='psxrecomp-cc-', dir='/tmp')
++        wrapper = os.path.join(cc_wrap_dir, 'cc')
++        with open(wrapper, 'w', encoding='utf-8') as fh:
++            fh.write('#!/bin/sh\nexec "%s" "$@"\n' % cc.replace('"', '\\"'))
++        os.chmod(wrapper, 0o755)
++        cc = wrapper
++    try:
++        _run_build(['./configure', '--prefix=' + inst, '--cc=' + cc,
++                    '--extra-cflags=-O2'], tcc_src, 'tcc configure')
++        # BCHECK_O= : leave out lib/bcheck.o, tcc's legacy bounds-checking
++        # runtime (-b). Shards never use it, and it does not build against
++        # current glibc (it uses __malloc_hook, removed in glibc 2.34: Ubuntu
++        # 24.04 fails at lib/bcheck.c:738). libtcc1.a keeps every other
++        # object. Unconditional, so every build host produces the same bundle.
++        _run_build(['make', '-j%d' % (os.cpu_count() or 2), 'BCHECK_O='],
++                   tcc_src, 'tcc build')
++        _run_build(['make', 'install', 'BCHECK_O='], tcc_src, 'tcc install')
++    finally:
++        if cc_wrap_dir:
++            shutil.rmtree(cc_wrap_dir, ignore_errors=True)
+ 
+     musl = get_pinned_archive(pins['musl_url'], pins['musl_sha256'],
+                               os.path.join(dl_cache, _url_basename(pins['musl_url'])),
+@@ -754,8 +819,13 @@ def stage_linux_tcc(toolchain, dl_cache, pins, log=print):
+     mtop = 'musl-' + pins['musl_version']
+     _extract_tar_top_level(musl, work, mtop)
+     minst = os.path.join(work, 'musl-inst')
+-    _run_build(['make', 'install-headers', 'ARCH=x86_64', 'prefix=' + minst],
+-               os.path.join(work, mtop), 'musl install-headers')
++    # make cannot handle spaces in target names, so an absolute prefix under a
++    # path like ".../ISSD Recomp/..." fails ("No rule to make target"). Pass it
++    # relative to the musl source dir: that part of the path has no spaces.
++    musl_src = os.path.join(work, mtop)
++    _run_build(['make', 'install-headers', 'ARCH=x86_64',
++                'prefix=' + os.path.relpath(minst, musl_src)],
++               musl_src, 'musl install-headers')
+ 
+     dest = os.path.join(toolchain, 'tcc')
+     if os.path.isdir(dest):
+@@ -771,6 +841,8 @@ def stage_linux_tcc(toolchain, dl_cache, pins, log=print):
+     shutil.copy2(os.path.join(work, mtop, 'COPYRIGHT'),
+                  os.path.join(dest, 'libc-include', 'COPYRIGHT'))
+     stage_tcc_notice(dest, pins)
++    with open(os.path.join(dest, 'COPYING'), 'a', encoding='utf-8') as f:
++        f.write(TCC_GNU_STACK_NOTE)
+     shutil.rmtree(work)
+     log('TinyCC %s built from source with musl %s headers -> %s'
+         % (pins['tcc_version'], pins['musl_version'], dest))

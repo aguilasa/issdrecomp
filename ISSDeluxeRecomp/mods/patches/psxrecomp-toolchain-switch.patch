@@ -1,0 +1,46 @@
+diff --git a/psxrecomp_cli.py b/psxrecomp_cli.py
+index 7c85bea3..82e5b11e 100755
+--- a/psxrecomp_cli.py
++++ b/psxrecomp_cli.py
+@@ -1723,6 +1723,30 @@ def _cmake_configure(
+         compiler_args.append(f"-DCMAKE_CXX_COMPILER={clang_cxx}")
+     compiler_args.extend(_pack_sysroot_cmake_args(clang_c, extra))
+ 
++    # A game build directory also holds the player's settings, saves and
++    # overlay cache, so it is never wiped. But when the toolchain changes
++    # (system tools one run, the portable pack the next) the cached find
++    # results go stale: SDL3_DIR keeps pointing at the host's
++    # /usr/lib/cmake/SDL3 and the cached header check still says "ok", while
++    # the pack clang searches only its own sysroot, so every SDL translation
++    # unit fails with "SDL3/SDL.h file not found". Drop just the configuration
++    # when the toolchain identity differs from the one that configured the
++    # tree (or was never recorded); Ninja rebuilds objects whose command line
++    # changed.
++    stamp_file = build_dir / ".psxrecomp-configure-stamp"
++    stamp = "\n".join([_toolchain_stamp(clang_cxx, cmake), *compiler_args])
++    try:
++        previous = stamp_file.read_text(encoding="utf-8", errors="replace")
++    except OSError:
++        previous = ""
++    if cache_file.is_file() and previous != stamp:
++        progress.log(
++            "Toolchain differs from the one that configured "
++            f"{build_dir} — discarding its cached CMake configuration"
++        )
++        cache_file.unlink(missing_ok=True)
++        shutil.rmtree(build_dir / "CMakeFiles", ignore_errors=True)
++
+     cmd = [
+         str(cmake),
+         "-S",
+@@ -1744,6 +1768,10 @@ def _cmake_configure(
+                     progress.log(line)
+     if proc.returncode != 0:
+         raise RuntimeError(f"cmake configure failed (exit {proc.returncode})")
++    try:
++        stamp_file.write_text(stamp, encoding="utf-8")
++    except OSError:
++        pass
+ 
+ 
+ 

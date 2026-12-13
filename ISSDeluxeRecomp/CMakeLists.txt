@@ -57,6 +57,21 @@ psxrecomp_add_game_runtime(psx-runtime
     CODEGEN_SETUP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/codegen_setup.c"
 )
 
+# --- Compilação mais rápida do C gerado (só clang) ---------------------------
+# Nas funções enormes do C traduzido, o passo JumpThreading do LLVM consome ~76%
+# do tempo de compilação. Com phi-threshold=0 (só 0 resolve; 4..32 não mudam
+# nada) a compilação completa caiu de 21 para 11 minutos (16 threads) e o jogo
+# ficou ~1,5% mais lento no benchmark headless (PSX_BENCH_WINDOW=120:3120),
+# bem dentro do orçamento de 20 ms por quadro. O GCC não tem esse passo.
+# Para voltar ao -O3 puro: -DISS_FAST_GEN_COMPILE=OFF.
+option(ISS_FAST_GEN_COMPILE "Limita o JumpThreading do LLVM no C gerado" ON)
+if(ISS_FAST_GEN_COMPILE AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+    file(GLOB _iss_gen_shards "${CMAKE_CURRENT_SOURCE_DIR}/generated/SLES_005.11_full_*.c")
+    # Dois itens separados: SHELL: não vale em propriedade de arquivo.
+    set_property(SOURCE ${_iss_gen_shards} APPEND PROPERTY COMPILE_OPTIONS
+        -mllvm -jump-threading-phi-threshold=0)
+endif()
+
 # --- Mods do jogo (mods/src): plugins confiaveis ligados ao executavel -------
 # Os pacotes em mods/preloaded/packages escolhem estes plugins pelo id. Os
 # shaders GLSL de mods/src/shaders vao embutidos (iss_shaders_gen.c).
