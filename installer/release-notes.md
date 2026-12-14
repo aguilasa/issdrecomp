@@ -16,54 +16,26 @@ ni instalar nada: las herramientas de compilación se descargan solas.
 > version, SLES-00511). / El juego no está incluido: necesitas tu propia copia (versión
 > europea, SLES-00511).
 
-## O que mudou na v0.1.4
+## O que mudou na v0.1.5
 
-- **Compilação cerca de 2 vezes mais rápida.** A etapa [5/7] desligou um passo de otimização
-  do compilador que, sozinho, tomava 3/4 do tempo nas funções enormes do código traduzido.
-  Num PC de 16 threads ela caiu de 21 para 11 minutos. O jogo ficou cerca de 1,5% mais
-  lento num teste sem tela, o que não aparece na prática: sobra bastante tempo em cada
-  quadro.
-- **Linux: partes do jogo carregadas do disco voltam a rodar como código nativo.** Numa pasta
-  com espaço no nome (como `ISSD Recomp`), a instalação deixava de montar a ferramenta que
-  compila essas partes, e elas rodavam o tempo todo num interpretador mais lento. Agora
-  funciona com qualquer nome de pasta.
-- **Linux: o compilador reserva (tcc) voltou a funcionar.** Ele só é usado quando o sistema
-  não tem nenhum compilador. O que ele gerava era recusado pelo glibc 2.41 e mais novos.
-- **Linux: a compilação não falha mais ao trocar de ferramentas.** Quem tinha instalado com
-  as ferramentas do sistema e depois instalou com o pacote portátil via `SDL3/SDL.h file not
-  found`.
+- **Instalação parando na etapa [4/7]** com `manifest 'build.ninja' still dirty after 100
+  tries`: acontecia com quem instalava poucas horas depois de um lançamento, porque os
+  arquivos do pacote saíam com data no futuro. O instalador agora corrige as datas.
 
-**Já instalou uma versão anterior?** Extraia o pacote novo por cima da mesma pasta e abra o
-instalador de novo. Desta vez o jogo é compilado inteiro de novo, uma única vez, porque as
-opções de compilação mudaram.
+**Já instalou uma versão anterior e o jogo abre?** Não precisa fazer nada.
 
-## What's new in v0.1.4
+## What's new in v0.1.5
 
-- **Compiling is about twice as fast.** Step [5/7] turns off one compiler optimisation that
-  alone took 3/4 of the time on the huge functions of the translated code: 21 → 11 minutes
-  on a 16-thread PC. The game is about 1.5% slower in a headless test, which is not
-  noticeable since each frame has plenty of time to spare.
-- **Linux: game code loaded from the disc runs natively again.** In a folder with a space
-  in its name, the installer failed to set up the tool that compiles that code, so it always
-  ran in a slower interpreter. Any folder name works now.
-- **Linux:** the fallback compiler (tcc) works again with glibc 2.41+, and switching between
-  system and portable build tools no longer breaks the build (`SDL3/SDL.h file not found`).
+- **Installation stopping at step [4/7]** with `manifest 'build.ninja' still dirty after 100
+  tries`: it happened when installing a few hours after a release, because the files in the
+  package were dated in the future. The installer now fixes the dates.
 
-Updating from an older version recompiles the whole game once, because the build options
-changed.
+If an earlier version is already installed and the game runs, there is nothing to do.
 
-## Novedades de la v0.1.4
+## Novedades de la v0.1.5
 
-- **Compilación unas 2 veces más rápida.** El paso [5/7] desactiva una optimización del
-  compilador que por sí sola tomaba 3/4 del tiempo en las funciones enormes del código
-  traducido: de 21 a 11 minutos en un PC de 16 hilos. El juego es un 1,5% más lento en una
-  prueba sin pantalla, algo que no se nota.
-- **Linux: el código del juego cargado desde el disco vuelve a ejecutarse de forma nativa.**
-  En una carpeta con un espacio en el nombre, el instalador no preparaba la herramienta que
-  compila ese código y se ejecutaba siempre en un intérprete más lento. Ahora funciona con
-  cualquier nombre de carpeta.
-- **Linux:** el compilador de reserva (tcc) vuelve a funcionar con glibc 2.41+, y cambiar
-  entre las herramientas del sistema y las portátiles ya no rompe la compilación.
+- **La instalación se detenía en el paso [4/7]** con `manifest 'build.ninja' still dirty
+  after 100 tries`: pasaba al instalar pocas horas después de un lanzamiento, porque los
+  archivos del paquete salían con fecha futura. El instalador ahora corrige las fechas.
 
-Al actualizar desde una versión anterior, el juego se compila entero una vez, porque
-cambiaron las opciones de compilación.
+Si ya tienes instalada una versión anterior y el juego abre, no hay que hacer nada.

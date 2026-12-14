@@ -582,3 +582,11 @@ das Copas mais o original. O resultado vai no `.psxmod`: página `trave` + quadr
   Patch: `mods/patches/psxrecomp-toolchain-switch.patch` (`psxrecomp_cli.py`).
 - **Não testado:** a flag de compilação no Windows (mesmo LLVM do clang portátil).
 
+
+## Datas no futuro no pacote (v0.1.5, issue #8)
+
+O zip não guarda fuso: o CI (UTC) grava a hora UTC, lida como hora local por quem extrai.
+A oeste de UTC os fontes ficam no futuro e o ninja para com `manifest 'build.ninja' still
+dirty after 100 tries`. `setup.ps1`/`setup.sh` trazem essas datas para agora na etapa [1/7].
+Datar o pacote no passado não serve: ao extrair por cima de uma instalação, o ninja poderia
+não recompilar o que mudou.

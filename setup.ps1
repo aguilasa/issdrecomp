@@ -214,6 +214,14 @@ foreach ($d in $precisa.Keys) {
 }
 Write-Ok "espaço livre: $freeGb GB"
 
+# O .zip guarda o horário de quem montou o pacote, sem fuso: a oeste dali (no Brasil, por 3
+# horas depois do lançamento) os arquivos saem com data no futuro, e o ninja reconfigura sem
+# parar ("manifest 'build.ninja' still dirty after 100 tries"). Traz essas datas para agora.
+$agora = Get-Date
+Get-ChildItem -LiteralPath $Game -Recurse -File -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -gt $agora } |
+    ForEach-Object { try { $_.LastWriteTime = $agora } catch { } }
+
 # --- 2. Disco ---------------------------------------------------------------
 Write-Step '[2/7] Preparando o disco (até 1 minuto)'
 New-Item -ItemType Directory -Force $DiscDir | Out-Null

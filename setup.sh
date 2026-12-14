@@ -238,6 +238,13 @@ if [ "$free_kb" -lt $(( need_gb * 1024 * 1024 )) ]; then
 fi
 ok "espaço livre: ${free_gb} GB"
 
+# O .zip guarda o horário de quem montou o pacote, sem fuso: a oeste dali (no Brasil, por 3
+# horas depois do lançamento) os arquivos saem com data no futuro, e o ninja reconfigura sem
+# parar ("manifest 'build.ninja' still dirty after 100 tries"). Traz essas datas para agora.
+agora="$(mktemp)"
+find "$GAME" -type f -newer "$agora" -exec touch -c {} + 2>/dev/null || true
+rm -f "$agora"
+
 # --- Ferramentas portáteis ---------------------------------------------------
 baixar() {  # baixar <url> <destino>: retoma um download interrompido
   if has curl; then
