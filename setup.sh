@@ -588,7 +588,30 @@ step "[4/7] Traduzindo o jogo para código C (2 a 5 minutos)"
 ok "código C gerado em ISSDeluxeRecomp/generated/"
 
 if [ "$BUILD" = 1 ]; then
-  step "[5/7] Compilando o jogo (15 a 40 minutos, a etapa mais longa)"
+  step "[5/7] Compilando o jogo (15 a 60 minutos, a etapa mais longa)"
+  # Cada compilação do clang usa até ~0,5 GB de RAM (medido nas partes de 14 MB do C
+  # gerado). Uma por núcleo enche a memória de PCs com 8 GB e muitos núcleos: o sistema
+  # passa a usar o disco e a compilação parece travada. Limita pela memória livre.
+  if [ -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]; then
+    NUCLEOS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+    LIVRE_MB=0
+    if [ -r /proc/meminfo ]; then
+      LIVRE_MB="$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)"
+    elif [ "$OS" = Darwin ]; then
+      # macOS: páginas livres + inativas + especuláveis (o que o sistema libera sem disco).
+      LIVRE_MB="$(vm_stat 2>/dev/null | awk '/page size of/ {p=$8}
+        /Pages (free|inactive|speculative)/ {gsub(/\./,"",$NF); s+=$NF}
+        END {print int(s*p/1048576)}')"
+    fi
+    if [ "${LIVRE_MB:-0}" -gt 0 ] 2>/dev/null; then
+      POR_RAM=$(( (LIVRE_MB - 1024) / 700 )); [ "$POR_RAM" -ge 1 ] || POR_RAM=1
+    else
+      POR_RAM=2
+    fi
+    JOBS=$(( NUCLEOS < POR_RAM ? NUCLEOS : POR_RAM ))
+    export CMAKE_BUILD_PARALLEL_LEVEL="$JOBS"
+    echo "  compilando $JOBS partes por vez ($(( LIVRE_MB / 1024 )) GB de memória livre, $NUCLEOS núcleos)"
+  fi
   echo "  Aparecem muitas mensagens técnicas e avisos (\"warning\"). Isso é normal."
   EXTRA=()
   if [ "$MODO" = portatil ] && [ "$OS" = Linux ]; then

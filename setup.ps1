@@ -534,7 +534,19 @@ try {
     Write-Ok 'código C gerado em ISSDeluxeRecomp\generated\'
 
     if (-not $SemCompilar) {
-        Write-Step '[5/7] Compilando o jogo (15 a 40 minutos, a etapa mais longa)'
+        Write-Step '[5/7] Compilando o jogo (15 a 60 minutos, a etapa mais longa)'
+        # Cada compilação do clang usa até ~0,5 GB de RAM (medido nas partes de 14 MB do C
+        # gerado). Uma por núcleo, num PC de 8 GB com 8 a 16 núcleos, enche a memória: o
+        # Windows passa a usar o disco e a compilação parece travada. Limita pela memória livre.
+        if (-not $env:CMAKE_BUILD_PARALLEL_LEVEL) {
+            $nucleos = [Environment]::ProcessorCount
+            $livreGb = 0
+            try { $livreGb = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB } catch { }
+            $porRam = $(if ($livreGb -gt 0) { [math]::Max(1, [math]::Floor(($livreGb - 1) / 0.7)) } else { 2 })
+            $env:CMAKE_BUILD_PARALLEL_LEVEL = [string][math]::Min($nucleos, $porRam)
+            Write-Host ("  compilando $($env:CMAKE_BUILD_PARALLEL_LEVEL) partes por vez " +
+                        "($([math]::Round($livreGb, 1)) GB de memória livre, $nucleos núcleos)")
+        }
         Write-Host '  Aparecem muitas mensagens técnicas e avisos ("warning"). Isso é normal.'
         Invoke-Checked $Py ($PyArgs + @($Cli, 'rebuild', '--config', 'game.toml', '--project-root', '.',
             '--build-dir', 'build-release', '--target', 'psx-runtime',

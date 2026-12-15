@@ -16,26 +16,35 @@ ni instalar nada: las herramientas de compilación se descargan solas.
 > version, SLES-00511). / El juego no está incluido: necesitas tu propia copia (versión
 > europea, SLES-00511).
 
-## O que mudou na v0.1.5
+## O que mudou na v0.1.6
 
-- **Instalação parando na etapa [4/7]** com `manifest 'build.ninja' still dirty after 100
-  tries`: acontecia com quem instalava poucas horas depois de um lançamento, porque os
-  arquivos do pacote saíam com data no futuro. O instalador agora corrige as datas.
+- **Instalação que parecia travada depois de "Build files have been written"**: a compilação
+  rodava, mas nada aparecia na tela por 15 a 60 minutos. Agora a barra mostra *parte X de Y*
+  durante toda a etapa [5/7].
+- **Computadores com pouca memória** (8 GB ou menos): o instalador compilava uma parte por
+  núcleo do processador e enchia a memória, deixando tudo muito lento. Agora ele escolhe
+  quantas partes compilar ao mesmo tempo pela memória livre.
 
 **Já instalou uma versão anterior e o jogo abre?** Não precisa fazer nada.
 
-## What's new in v0.1.5
+## What's new in v0.1.6
 
-- **Installation stopping at step [4/7]** with `manifest 'build.ninja' still dirty after 100
-  tries`: it happened when installing a few hours after a release, because the files in the
-  package were dated in the future. The installer now fixes the dates.
+- **Installation that looked frozen after "Build files have been written"**: the build was
+  running, but nothing showed on screen for 15 to 60 minutes. The bar now shows *part X of
+  Y* throughout step [5/7].
+- **Computers with little memory** (8 GB or less): the installer compiled one part per CPU
+  core and filled the memory, making everything very slow. It now picks how many parts to
+  compile at once from the free memory.
 
 If an earlier version is already installed and the game runs, there is nothing to do.
 
-## Novedades de la v0.1.5
+## Novedades de la v0.1.6
 
-- **La instalación se detenía en el paso [4/7]** con `manifest 'build.ninja' still dirty
-  after 100 tries`: pasaba al instalar pocas horas después de un lanzamiento, porque los
-  archivos del paquete salían con fecha futura. El instalador ahora corrige las fechas.
+- **Instalación que parecía colgada después de "Build files have been written"**: la
+  compilación seguía, pero no aparecía nada en pantalla durante 15 a 60 minutos. Ahora la
+  barra muestra *parte X de Y* durante todo el paso [5/7].
+- **Equipos con poca memoria** (8 GB o menos): el instalador compilaba una parte por núcleo
+  del procesador y llenaba la memoria, y todo iba muy lento. Ahora elige cuántas partes
+  compilar a la vez según la memoria libre.
 
 Si ya tienes instalada una versión anterior y el juego abre, no hay que hacer nada.
