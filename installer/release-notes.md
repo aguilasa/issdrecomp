@@ -16,54 +16,35 @@ ni instalar nada: las herramientas de compilación se descargan solas.
 > version, SLES-00511). / El juego no está incluido: necesitas tu propia copia (versión
 > europea, SLES-00511).
 
-## O que mudou na v0.1.4
+## O que mudou na v0.1.6
 
-- **Compilação cerca de 2 vezes mais rápida.** A etapa [5/7] desligou um passo de otimização
-  do compilador que, sozinho, tomava 3/4 do tempo nas funções enormes do código traduzido.
-  Num PC de 16 threads ela caiu de 21 para 11 minutos. O jogo ficou cerca de 1,5% mais
-  lento num teste sem tela, o que não aparece na prática: sobra bastante tempo em cada
-  quadro.
-- **Linux: partes do jogo carregadas do disco voltam a rodar como código nativo.** Numa pasta
-  com espaço no nome (como `ISSD Recomp`), a instalação deixava de montar a ferramenta que
-  compila essas partes, e elas rodavam o tempo todo num interpretador mais lento. Agora
-  funciona com qualquer nome de pasta.
-- **Linux: o compilador reserva (tcc) voltou a funcionar.** Ele só é usado quando o sistema
-  não tem nenhum compilador. O que ele gerava era recusado pelo glibc 2.41 e mais novos.
-- **Linux: a compilação não falha mais ao trocar de ferramentas.** Quem tinha instalado com
-  as ferramentas do sistema e depois instalou com o pacote portátil via `SDL3/SDL.h file not
-  found`.
+- **Instalação que parecia travada depois de "Build files have been written"**: a compilação
+  rodava, mas nada aparecia na tela por 15 a 60 minutos. Agora a barra mostra *parte X de Y*
+  durante toda a etapa [5/7].
+- **Computadores com pouca memória** (8 GB ou menos): o instalador compilava uma parte por
+  núcleo do processador e enchia a memória, deixando tudo muito lento. Agora ele escolhe
+  quantas partes compilar ao mesmo tempo pela memória livre.
 
-**Já instalou uma versão anterior?** Extraia o pacote novo por cima da mesma pasta e abra o
-instalador de novo. Desta vez o jogo é compilado inteiro de novo, uma única vez, porque as
-opções de compilação mudaram.
+**Já instalou uma versão anterior e o jogo abre?** Não precisa fazer nada.
 
-## What's new in v0.1.4
+## What's new in v0.1.6
 
-- **Compiling is about twice as fast.** Step [5/7] turns off one compiler optimisation that
-  alone took 3/4 of the time on the huge functions of the translated code: 21 → 11 minutes
-  on a 16-thread PC. The game is about 1.5% slower in a headless test, which is not
-  noticeable since each frame has plenty of time to spare.
-- **Linux: game code loaded from the disc runs natively again.** In a folder with a space
-  in its name, the installer failed to set up the tool that compiles that code, so it always
-  ran in a slower interpreter. Any folder name works now.
-- **Linux:** the fallback compiler (tcc) works again with glibc 2.41+, and switching between
-  system and portable build tools no longer breaks the build (`SDL3/SDL.h file not found`).
+- **Installation that looked frozen after "Build files have been written"**: the build was
+  running, but nothing showed on screen for 15 to 60 minutes. The bar now shows *part X of
+  Y* throughout step [5/7].
+- **Computers with little memory** (8 GB or less): the installer compiled one part per CPU
+  core and filled the memory, making everything very slow. It now picks how many parts to
+  compile at once from the free memory.
 
-Updating from an older version recompiles the whole game once, because the build options
-changed.
+If an earlier version is already installed and the game runs, there is nothing to do.
 
-## Novedades de la v0.1.4
+## Novedades de la v0.1.6
 
-- **Compilación unas 2 veces más rápida.** El paso [5/7] desactiva una optimización del
-  compilador que por sí sola tomaba 3/4 del tiempo en las funciones enormes del código
-  traducido: de 21 a 11 minutos en un PC de 16 hilos. El juego es un 1,5% más lento en una
-  prueba sin pantalla, algo que no se nota.
-- **Linux: el código del juego cargado desde el disco vuelve a ejecutarse de forma nativa.**
-  En una carpeta con un espacio en el nombre, el instalador no preparaba la herramienta que
-  compila ese código y se ejecutaba siempre en un intérprete más lento. Ahora funciona con
-  cualquier nombre de carpeta.
-- **Linux:** el compilador de reserva (tcc) vuelve a funcionar con glibc 2.41+, y cambiar
-  entre las herramientas del sistema y las portátiles ya no rompe la compilación.
+- **Instalación que parecía colgada después de "Build files have been written"**: la
+  compilación seguía, pero no aparecía nada en pantalla durante 15 a 60 minutos. Ahora la
+  barra muestra *parte X de Y* durante todo el paso [5/7].
+- **Equipos con poca memoria** (8 GB o menos): el instalador compilaba una parte por núcleo
+  del procesador y llenaba la memoria, y todo iba muy lento. Ahora elige cuántas partes
+  compilar a la vez según la memoria libre.
 
-Al actualizar desde una versión anterior, el juego se compila entero una vez, porque
-cambiaron las opciones de compilación.
+Si ya tienes instalada una versión anterior y el juego abre, no hay que hacer nada.

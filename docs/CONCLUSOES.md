@@ -582,3 +582,26 @@ das Copas mais o original. O resultado vai no `.psxmod`: página `trave` + quadr
   Patch: `mods/patches/psxrecomp-toolchain-switch.patch` (`psxrecomp_cli.py`).
 - **Não testado:** a flag de compilação no Windows (mesmo LLVM do clang portátil).
 
+
+## Datas no futuro no pacote (v0.1.5, issue #8)
+
+O zip não guarda fuso: o CI (UTC) grava a hora UTC, lida como hora local por quem extrai.
+A oeste de UTC os fontes ficam no futuro e o ninja para com `manifest 'build.ninja' still
+dirty after 100 tries`. `setup.ps1`/`setup.sh` trazem essas datas para agora na etapa [1/7].
+Datar o pacote no passado não serve: ao extrair por cima de uma instalação, o ninja poderia
+não recompilar o que mudou.
+
+## Instalação "travada" depois de "Build files have been written" (v0.1.6)
+
+- **Causa 1 (tela parada):** o `rebuild` do psxrecomp rodava o `cmake --build` com
+  `subprocess.run(capture_output=True)` e só imprimia a saída no fim. Entre o fim da
+  configuração e o fim da compilação (15 a 60 min) nada aparecia, e a barra "parte X de Y"
+  do instalador nunca andava. Patch `mods/patches/psxrecomp-build-progress.patch`: a saída
+  do ninja passa linha a linha.
+- **Causa 2 (memória):** o `rebuild` usa `--parallel <núcleos>`. Medido num shard de 14 MB:
+  clang `-O3` leva ~36 s e usa até ~470 MB de RAM. Com 8 a 16 núcleos num PC de 8 GB, a memória
+  enche e o sistema passa a usar o disco. `setup.ps1`/`setup.sh` agora definem
+  `CMAKE_BUILD_PARALLEL_LEVEL = min(núcleos, (RAM livre − 1 GB) / 0,7 GB)`, se ele não vier
+  definido. `-O1` só reduz o tempo de compilação em ~18% no mesmo shard: não foi adotado.
+- Testado de ponta a ponta no Linux (setup completo). O `setup.ps1` não foi executado no
+  Windows antes da release.

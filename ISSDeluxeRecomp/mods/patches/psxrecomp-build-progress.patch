@@ -1,0 +1,44 @@
+diff --git a/psxrecomp_cli.py b/psxrecomp_cli.py
+index 82e5b11..4a74077
+--- a/psxrecomp_cli.py
++++ b/psxrecomp_cli.py
+@@ -1847,17 +1847,28 @@ def _cmake_build(
+         target,
+     ]
+     progress.log(" ".join(cmd))
+-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+-    for stream in (proc.stdout, proc.stderr):
+-        if stream:
+-            for line in stream.splitlines():
+-                if line.strip():
+-                    progress.log(line)
+-    if proc.returncode != 0:
+-        err = f"cmake --build failed (exit {proc.returncode})"
+-        combined = "\n".join(
+-            s for s in (proc.stdout or "", proc.stderr or "") if s
+-        )
++    # Stream the build log line by line. Capturing it whole (subprocess.run)
++    # printed nothing between "Build files have been written to" and the end
++    # of a 10-40 minute compile: installers that turn Ninja's "[n/m]" lines into
++    # a progress bar froze there, and players took the build for hung.
++    proc = subprocess.Popen(
++        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
++        text=True, encoding="utf-8", errors="replace",
++    )
++    assert proc.stdout is not None
++    tail: list[str] = []
++    for raw in proc.stdout:
++        line = raw.rstrip()
++        if not line.strip():
++            continue
++        progress.log(line)
++        tail.append(line)
++        if len(tail) > 400:
++            del tail[:200]
++    returncode = proc.wait()
++    if returncode != 0:
++        err = f"cmake --build failed (exit {returncode})"
++        combined = "\n".join(tail)
+         if "still dirty after" in combined:
+             err += (
+                 " — Ninja reconfigure loop (often release-zip mtimes ahead of "

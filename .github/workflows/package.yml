@@ -75,6 +75,9 @@ jobs:
           New-Item -ItemType Directory $disco | Out-Null
           [IO.File]::WriteAllBytes("$disco\teste.bin", (New-Object byte[] 4704))
           Set-Content "$disco\teste.cue" "FILE `"teste.bin`" BINARY`r`n  TRACK 01 MODE2/2352`r`n    INDEX 01 00:00:00" -Encoding ASCII
+          # Arquivo com data no futuro, como o zip sai para quem está a oeste de UTC (issue 8).
+          $futuro = Get-Item 'C:\Jogos\iss-deluxe\ISSDeluxeRecomp\VERSION'
+          $futuro.LastWriteTime = (Get-Date).AddDays(1)
           # Do mesmo jeito que a janela do instalador roda o setup: oculto, saída num arquivo.
           $cmd = 'chcp 65001 >nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Jogos\iss-deluxe\setup.ps1" -Sim -SemModKit -SemAtalho -Disc "C:\disco falso" > "C:\saida.txt" 2>&1'
           Set-Content C:\teste.cmd $cmd -Encoding ASCII
@@ -87,6 +90,8 @@ jobs:
           # Sem Python no sistema: o do pacote de ferramentas (baixado pelo setup) tem de rodar.
           if ($saida -notmatch 'do pacote de ferramentas') { Write-Host '::error::the build tools Python did not run'; exit 1 }
           if ($codigo -eq 0 -or $saida -notmatch 'SLES-00511') { Write-Host '::error::the fake disc was not refused'; exit 1 }
+          $futuro.Refresh()
+          if ($futuro.LastWriteTime -gt (Get-Date)) { Write-Host '::error::setup.ps1 left a file dated in the future'; exit 1 }
           Write-Host "OK: setup.ps1 ran steps 1-3 and refused the fake disc (exit code $codigo)"
           exit 0
 
@@ -132,6 +137,9 @@ jobs:
           mkdir -p "$disco"
           head -c 4704 /dev/zero > "$disco/teste.bin"
           printf 'FILE "teste.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' > "$disco/teste.cue"
+          # Arquivo com data no futuro, como o zip sai para quem está a oeste de UTC (issue 8).
+          futuro="$HOME/iss-deluxe/ISSDeluxeRecomp/VERSION"
+          touch -d '+1 day' "$futuro"
           set +e
           bash "$HOME/iss-deluxe/setup.sh" --sim --sem-modkit --sem-atalho "$disco" > saida.txt 2>&1
           codigo=$?
@@ -141,6 +149,9 @@ jobs:
           grep -q '==> \[3/7\]' saida.txt || { echo '::error::setup.sh did not reach step 3'; exit 1; }
           if [ "$codigo" -eq 0 ] || ! grep -q 'SLES-00511' saida.txt; then
             echo '::error::the fake disc was not refused'; exit 1
+          fi
+          if [ -n "$(find "$futuro" -newer saida.txt)" ]; then
+            echo '::error::setup.sh left a file dated in the future'; exit 1
           fi
           echo "OK: setup.sh ran steps 1-3 and refused the fake disc (exit code $codigo)"
 

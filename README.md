@@ -291,7 +291,7 @@ bem mais rápido, porque só o que mudou é refeito.
 | **[2/7]** Preparando o disco | até 1 min | Copia o jogo para a pasta `disc`: extrai o `.zip` ou copia o `.cue` e o `.bin` (se você escolheu uma pasta, acha os dois nela) |
 | **[3/7]** Baixando as ferramentas e conferindo o disco | 1 a 10 min | No Windows, baixa as ferramentas de compilação (só na primeira vez). Confere se o jogo é a versão certa |
 | **[4/7]** Traduzindo o jogo para código C | 1 a 5 min | Converte o jogo do PlayStation em código de PC |
-| **[5/7]** Compilando | 15 a 40 min | **A etapa mais longa.** A barra mostra *parte 812 de 1101*. Nos detalhes aparecem centenas de linhas e avisos: é normal |
+| **[5/7]** Compilando | 15 a 60 min | **A etapa mais longa.** A barra mostra *parte 812 de 1101*. Nos detalhes aparecem centenas de linhas e avisos: é normal |
 | **[6/7]** Extraindo os arquivos para o ModKit | ~1 min | Prepara o editor de times e uniformes |
 | **[7/7]** Criando os atalhos | segundos | Atalho no menu (Linux) ou na Área de Trabalho (Windows) |
 
